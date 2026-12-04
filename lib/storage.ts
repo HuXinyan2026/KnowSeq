@@ -62,7 +62,9 @@ export function loadSettings(): ApiSettings {
         ? stored.textModel
         : DEFAULT_SETTINGS.textModel,
     visionModel:
-      typeof stored.visionModel === "string" ? stored.visionModel : "",
+      typeof stored.visionModel === "string"
+        ? stored.visionModel
+        : DEFAULT_SETTINGS.visionModel,
     proxyUrl:
       typeof stored.proxyUrl === "string" ? stored.proxyUrl : "",
   };

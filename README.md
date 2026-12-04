@@ -63,17 +63,19 @@ http://localhost:3000
 
 | 服务商 | Base URL | 文本模型 | 视觉模型 |
 | --- | --- | --- | --- |
+| **通义千问（默认）** | `https://ws-ug0f2h787944rrbw.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` | `qwen3.7-plus` | `qwen3-vl-plus` |
 | DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` | 留空 |
-| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | `qwen-vl-max` |
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` | `gpt-4o-mini` |
 
+- 首次打开默认选中 **通义千问**，并填入上面的百炼专属地址；如果地址不同，请改成你自己的专属地址。
+- **本地代理默认留空**。没有代理时不要填写任何地址，避免用户打开网页时网络冲突。
 - **错题诊断、作业批改、扫描版 PDF** 必须填写视觉模型。
 - 普通图片知识提取优先使用浏览器 OCR，不消耗视觉额度。
 - Key 只保存在浏览器 `localStorage`，请求时经本机 Next.js 后端转发。
 
-### 7. 本地代理（访问 OpenAI 必备）
+### 7. 本地代理（可选，默认留空）
 
-如果本机通过 `http://127.0.0.1:7890` 访问 OpenAI：
+只有本机确实需要通过代理访问 OpenAI 时才填写。下面是示例，不是默认值：
 
 **方式 A（推荐，界面配置）**
 

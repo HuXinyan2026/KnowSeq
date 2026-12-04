@@ -19,6 +19,17 @@ import type { ApiSettings } from "@/lib/types";
 
 const PRESETS = [
   {
+    id: "qwen",
+    label: "通义千问",
+    hint: "阿里云百炼 · 默认",
+    values: {
+      baseUrl:
+        "https://ws-ug0f2h787944rrbw.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+      textModel: "qwen3.7-plus",
+      visionModel: "qwen3-vl-plus",
+    },
+  },
+  {
     id: "deepseek",
     label: "DeepSeek",
     hint: "文本解析，性价比高",
@@ -26,16 +37,6 @@ const PRESETS = [
       baseUrl: "https://api.deepseek.com/v1",
       textModel: "deepseek-chat",
       visionModel: "",
-    },
-  },
-  {
-    id: "qwen",
-    label: "通义千问",
-    hint: "支持视觉，可解析图片",
-    values: {
-      baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      textModel: "qwen-plus",
-      visionModel: "qwen-vl-max",
     },
   },
   {
@@ -139,7 +140,7 @@ export function SettingsModal({
       return;
     }
     if (draft.proxyUrl.trim() && !/^https?:\/\//i.test(draft.proxyUrl.trim())) {
-      setError("代理地址需以 http:// 或 https:// 开头，例如 http://127.0.0.1:7890。");
+      setError("代理地址需以 http:// 或 https:// 开头；没有代理请留空。");
       return;
     }
     onSave({
@@ -232,12 +233,15 @@ export function SettingsModal({
               id="base-url"
               value={draft.baseUrl}
               onChange={(event) => update({ baseUrl: event.target.value })}
-              placeholder="https://api.deepseek.com/v1"
+              placeholder="https://ws-ug0f2h787944rrbw.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
               spellCheck={false}
               className="input font-mono text-[12px]"
             />
             <p className="mt-1.5 text-[11px] leading-relaxed text-gray-400">
               填到 /v1 即可，系统会自动拼接 /chat/completions。
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-amber-600">
+              请填入你阿里云百炼的专属地址。
             </p>
           </div>
 
@@ -251,14 +255,14 @@ export function SettingsModal({
                 id="proxy-url"
                 value={draft.proxyUrl}
                 onChange={(event) => update({ proxyUrl: event.target.value })}
-                placeholder="http://127.0.0.1:7890"
+                placeholder="没有代理就留空"
                 spellCheck={false}
                 className="input pl-9 font-mono text-[12px]"
               />
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-gray-400">
-              访问 OpenAI 需要代理时填写。留空则读取服务器环境变量
-              HTTPS_PROXY / HTTP_PROXY。仅对后端模型请求生效。
+              默认留空。只有访问 OpenAI 等需要代理的接口时才填写；留空时读取服务器
+              HTTPS_PROXY / HTTP_PROXY 环境变量。
             </p>
           </div>
 
@@ -271,7 +275,7 @@ export function SettingsModal({
                 id="text-model"
                 value={draft.textModel}
                 onChange={(event) => update({ textModel: event.target.value })}
-                placeholder="deepseek-chat"
+                placeholder="qwen3.7-plus"
                 spellCheck={false}
                 className="input font-mono text-[12px]"
               />
@@ -286,7 +290,7 @@ export function SettingsModal({
                 onChange={(event) =>
                   update({ visionModel: event.target.value })
                 }
-                placeholder="qwen-vl-max"
+                placeholder="qwen3-vl-plus"
                 spellCheck={false}
                 className="input font-mono text-[12px]"
               />
@@ -299,7 +303,7 @@ export function SettingsModal({
               <p className="text-[11px] leading-relaxed text-blue-800">
                 图片知识提取会优先使用浏览器 OCR，不消耗视觉模型额度。
                 <strong>扫描版 PDF、错题拍照诊断必须填写视觉模型</strong>
-                （如 qwen-vl-max、gpt-4o-mini）。DeepSeek 文本接口暂不支持图片，视觉模型可留空。
+                （如 qwen3-vl-plus、gpt-4o-mini）。DeepSeek 文本接口暂不支持图片，视觉模型可留空。
               </p>
             </div>
           </div>

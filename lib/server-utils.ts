@@ -1,4 +1,8 @@
-import type { ApiSettings, KnowledgeNode } from "@/lib/types";
+import {
+  DEFAULT_SETTINGS,
+  type ApiSettings,
+  type KnowledgeNode,
+} from "@/lib/types";
 
 export class ApiError extends Error {
   status: number;
@@ -15,10 +19,15 @@ export class ApiError extends Error {
 export function getSettingsFromHeaders(headers: Headers): ApiSettings {
   return {
     apiKey: (headers.get("x-api-key") || "").trim(),
-    baseUrl:
-      (headers.get("x-base-url") || "https://api.deepseek.com/v1").trim(),
-    textModel: (headers.get("x-text-model") || "deepseek-chat").trim(),
-    visionModel: (headers.get("x-vision-model") || "").trim(),
+    baseUrl: (
+      headers.get("x-base-url") || DEFAULT_SETTINGS.baseUrl
+    ).trim(),
+    textModel: (
+      headers.get("x-text-model") || DEFAULT_SETTINGS.textModel
+    ).trim(),
+    visionModel: (
+      headers.get("x-vision-model") || DEFAULT_SETTINGS.visionModel
+    ).trim(),
     proxyUrl: (headers.get("x-proxy-url") || "").trim(),
   };
 }
@@ -47,7 +56,7 @@ export function assertVisionModel(settings: ApiSettings): void {
   assertTextModel(settings);
   if (!settings.visionModel) {
     throw new ApiError(
-      "当前操作需要视觉模型。请在设置中填写支持图片输入的多模态模型名称（例如 qwen-vl-max、gpt-4o-mini 等）。",
+      "当前操作需要视觉模型。请在设置中填写支持图片输入的多模态模型名称（例如 qwen3-vl-plus、gpt-4o-mini 等）。",
       400,
       "NO_VISION_MODEL",
     );

@@ -277,7 +277,7 @@ export function MistakeBookView({
       notify(
         "warning",
         "需要视觉模型",
-        "请在设置中填写 qwen-vl-max、gpt-4o-mini 等支持图片的模型。",
+        "请在设置中填写 qwen3-vl-plus、gpt-4o-mini 等支持图片的模型。",
       );
       onOpenSettings();
       return;

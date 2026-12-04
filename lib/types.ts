@@ -17,9 +17,10 @@ export interface ApiSettings {
 
 export const DEFAULT_SETTINGS: ApiSettings = {
   apiKey: "",
-  baseUrl: "https://api.deepseek.com/v1",
-  textModel: "deepseek-chat",
-  visionModel: "",
+  baseUrl:
+    "https://ws-ug0f2h787944rrbw.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+  textModel: "qwen3.7-plus",
+  visionModel: "qwen3-vl-plus",
   proxyUrl: "",
 };
 

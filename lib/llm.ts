@@ -61,7 +61,7 @@ function getDispatcher(settings: ApiSettings): {
 
   if (!/^https?:\/\//i.test(proxyUrl)) {
     throw new ApiError(
-      "代理地址格式不正确，请填写 http://127.0.0.1:7890 这类 HTTP 代理。",
+      "代理地址格式不正确，请填写 http://代理主机:端口 这类 HTTP 代理；没有代理请留空。",
       400,
       "BAD_PROXY_URL",
     );

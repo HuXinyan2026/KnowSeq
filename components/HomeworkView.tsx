@@ -109,7 +109,7 @@ export function HomeworkView({
       return;
     }
     if (!settings.visionModel) {
-      notify("warning", "需要视觉模型", "请配置 qwen-vl-max 等支持图片的模型。");
+      notify("warning", "需要视觉模型", "请配置 qwen3-vl-plus 等支持图片的模型。");
       onOpenSettings();
       return;
     }
