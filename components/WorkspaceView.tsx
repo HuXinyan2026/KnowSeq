@@ -760,7 +760,7 @@ export function WorkspaceView({
                 )}
               </button>
               <p className="text-center text-[10px] leading-relaxed text-gray-400">
-                解析会消耗你配置的模型额度 · 长文档仅分析前 24,000 字
+                解析会消耗你配置的模型额度 · 长文档仅分析前 16,000 字
               </p>
             </div>
           </div>
@@ -889,7 +889,7 @@ export function WorkspaceView({
                 {result.truncated && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-medium text-amber-700">
                     <AlertTriangle className="h-3 w-3" />
-                    长文档已截取前 24,000 字
+                    长文档已截取前 16,000 字
                   </span>
                 )}
               </div>

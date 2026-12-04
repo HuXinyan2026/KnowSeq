@@ -30,9 +30,9 @@ export const maxDuration = 120;
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_IMAGES = 10;
-// 120s 内最多串行处理 2 段，保证在函数超时前能发出 result。
-const MAX_CHARS = 24_000;
-const CHUNK_SIZE = 12_000;
+// 120s 内最多串行处理 2 段，每段控制在 8000 字符，保证单段能在 50s 内返回。
+const MAX_CHARS = 16_000;
+const CHUNK_SIZE = 8_000;
 const MAX_CHUNKS = 2;
 
 function isPdfFile(file: File): boolean {
@@ -116,8 +116,8 @@ async function extractKnowledge(
         },
       ],
       temperature: 0.1,
-      maxTokens: 5000,
-      timeoutMs: 55_000,
+      maxTokens: 4000,
+      timeoutMs: 50_000,
     });
 
     const parsed = parseModelJson(raw, "array");

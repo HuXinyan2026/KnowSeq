@@ -148,6 +148,9 @@ export async function chatCompletion({
         temperature,
         max_tokens: maxTokens,
         stream: false,
+        // Qwen3 系列默认可能开启思考模式，解析/出题这类结构化任务
+        // 不需要思考，关闭后可显著降低延迟，避免单段 50s 超时。
+        ...(/^qwen3/i.test(chosenModel) ? { enable_thinking: false } : {}),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     };
