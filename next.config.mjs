@@ -17,10 +17,25 @@ const nextConfig = {
   // Next.js 14：serverComponentsExternalPackages
   experimental: {
     serverComponentsExternalPackages: externalPackages,
-    // 让 standalone / EdgeOne 的 tracing 也带上 worker 与字体资源
+    // 只把 pdfjs 运行时真正需要的子目录纳入 tracing。
+    // 不能写成 "./node_modules/pdfjs-dist/**/*"：它会把 CODE_OF_CONDUCT.md 等
+    // 文档文件也纳入 trace，EdgeOne 的 onBuild 去重钩子会 unlink 这些文件，
+    // 文件不存在时抛 ENOENT，导致构建退化成纯静态并失败。
     outputFileTracingIncludes: {
-      "/api/courseware": ["./node_modules/pdfjs-dist/**/*"],
-      "/api/parse": ["./node_modules/pdfjs-dist/**/*"],
+      "/api/courseware": [
+        "./node_modules/pdfjs-dist/legacy/**/*",
+        "./node_modules/pdfjs-dist/cmaps/**/*",
+        "./node_modules/pdfjs-dist/standard_fonts/**/*",
+        "./node_modules/pdfjs-dist/wasm/**/*",
+        "./node_modules/pdfjs-dist/image_decoders/**/*",
+      ],
+      "/api/parse": [
+        "./node_modules/pdfjs-dist/legacy/**/*",
+        "./node_modules/pdfjs-dist/cmaps/**/*",
+        "./node_modules/pdfjs-dist/standard_fonts/**/*",
+        "./node_modules/pdfjs-dist/wasm/**/*",
+        "./node_modules/pdfjs-dist/image_decoders/**/*",
+      ],
     },
   },
   // Next.js 15+：serverExternalPackages（旧版 Next 不认这个顶层字段）
