@@ -1,0 +1,44 @@
+{
+  "name": "zhixu-ai-learning-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "知序 · AI 个性化学习辅助系统",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "@xyflow/react": "12.8.4",
+    "clsx": "2.1.1",
+    "dagre": "0.8.5",
+    "jszip": "3.10.2",
+    "katex": "0.16.47",
+    "lucide-react": "0.468.0",
+    "next": "14.2.35",
+    "pdf-parse": "1.1.1",
+    "pdfjs-dist": "4.10.38",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-markdown": "9.0.1",
+    "rehype-katex": "7.0.1",
+    "remark-gfm": "4.0.0",
+    "remark-math": "6.0.0",
+    "tailwind-merge": "2.5.5",
+    "tesseract.js": "5.1.1",
+    "undici": "6.29.1"
+  },
+  "devDependencies": {
+    "@types/dagre": "0.7.52",
+    "@types/node": "22.10.2",
+    "@types/pdf-parse": "1.1.4",
+    "@types/react": "18.3.18",
+    "@types/react-dom": "18.3.5",
+    "autoprefixer": "10.4.20",
+    "postcss": "8.4.49",
+    "tailwindcss": "3.4.17",
+    "typescript": "5.7.2"
+  }
+}

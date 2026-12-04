@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+.env*
+!.env.example
+*.tsbuildinfo
+.DS_Store
+npm-debug.log*
+.chrome-*
+.ui-*
+.check-*
+.ref-*
+.screenshot*
+.test-*
+test-pdf*.cjs
