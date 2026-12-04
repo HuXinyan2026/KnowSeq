@@ -8,6 +8,7 @@ import {
   GraduationCap,
   HardDrive,
   Layers3,
+  MoreHorizontal,
   Network,
   Plus,
   Sparkles,
@@ -28,6 +29,10 @@ function SidebarContent({
   onSelectGraph,
   onOpenSubjectModal,
   onOpenGraphModal,
+  onRenameSubject,
+  onDeleteSubject,
+  onRenameGraph,
+  onDeleteGraph,
   onClose,
   mobile,
 }: {
@@ -40,9 +45,23 @@ function SidebarContent({
   onSelectGraph: (id: string) => void;
   onOpenSubjectModal: () => void;
   onOpenGraphModal: () => void;
+  onRenameSubject: (id: string, name: string, color: string) => void;
+  onDeleteSubject: (id: string) => void;
+  onRenameGraph: (id: string, name: string) => void;
+  onDeleteGraph: (id: string) => void;
   onClose?: () => void;
   mobile?: boolean;
 }) {
+  const [editSubject, setEditSubject] = useState<{
+    id: string;
+    name: string;
+    color: string;
+  } | null>(null);
+  const [editGraph, setEditGraph] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+
   const activeSubject = subjects.find(
     (subject) => subject.id === activeSubjectId,
   );
@@ -127,43 +146,65 @@ function SidebarContent({
             </button>
           </div>
           <div className="space-y-0.5">
+            {subjects.length === 0 ? (
+              <p className="px-2 py-2 text-[10px] leading-relaxed text-white/30">
+                还没有科目，点击右上角 + 创建。
+              </p>
+            ) : null}
             {subjects.map((subject) => {
               const count = graphs.filter(
                 (graph) => graph.subjectId === subject.id,
               ).length;
               const active = subject.id === activeSubjectId;
               return (
-                <button
-                  key={subject.id}
-                  type="button"
-                  onClick={() => selectSubject(subject.id)}
-                  className={cn(
-                    "group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition",
-                    active
-                      ? "bg-white/[0.09] text-white"
-                      : "text-white/55 hover:bg-white/[0.05] hover:text-white/85",
-                  )}
-                >
-                  <span
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-sm"
-                    style={{ backgroundColor: subject.color }}
-                  >
-                    {subject.name.slice(0, 1)}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-xs font-medium">
-                    {subject.name}
-                  </span>
-                  <span
+                <div key={subject.id} className="group relative">
+                  <button
+                    type="button"
+                    onClick={() => selectSubject(subject.id)}
                     className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[9px]",
+                      "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 pr-8 text-left transition",
                       active
-                        ? "bg-white/10 text-white/55"
-                        : "bg-white/[0.04] text-white/30",
+                        ? "bg-white/[0.09] text-white"
+                        : "text-white/55 hover:bg-white/[0.05] hover:text-white/85",
                     )}
                   >
-                    {count}
-                  </span>
-                </button>
+                    <span
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-sm"
+                      style={{ backgroundColor: subject.color }}
+                    >
+                      {subject.name.slice(0, 1)}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium">
+                      {subject.name}
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.5 text-[9px]",
+                        active
+                          ? "bg-white/10 text-white/55"
+                          : "bg-white/[0.04] text-white/30",
+                      )}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setEditSubject({
+                        id: subject.id,
+                        name: subject.name,
+                        color: subject.color,
+                      });
+                    }}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-white/40 opacity-100 transition hover:bg-white/10 hover:text-white/80 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
+                    aria-label="编辑科目"
+                    title="重命名 / 删除科目"
+                  >
+                    <MoreHorizontal className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -211,36 +252,49 @@ function SidebarContent({
                   (node) => node.type !== "example",
                 ).length;
                 return (
-                  <button
-                    key={graph.id}
-                    type="button"
-                    onClick={() => selectGraph(graph.id)}
-                    className={cn(
-                      "group flex w-full items-center gap-2 rounded-xl px-2.5 py-2.5 text-left transition",
-                      active
-                        ? "border border-brand-400/20 bg-brand-400/[0.12] text-brand-100"
-                        : "border border-transparent text-white/50 hover:bg-white/[0.05] hover:text-white/80",
-                    )}
-                  >
-                    <Network
+                  <div key={graph.id} className="group relative">
+                    <button
+                      type="button"
+                      onClick={() => selectGraph(graph.id)}
                       className={cn(
-                        "h-3.5 w-3.5 shrink-0",
-                        active ? "text-brand-300" : "text-white/30",
+                        "flex w-full items-center gap-2 rounded-xl px-2.5 py-2.5 pr-8 text-left transition",
+                        active
+                          ? "border border-brand-400/20 bg-brand-400/[0.12] text-brand-100"
+                          : "border border-transparent text-white/50 hover:bg-white/[0.05] hover:text-white/80",
                       )}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-[11px] font-medium">
-                      {graph.name}
-                    </span>
-                    <span className="text-[9px] text-white/30">
-                      {knowledgeCount}
-                    </span>
-                    <ChevronRight
-                      className={cn(
-                        "h-3 w-3 shrink-0 text-white/20 transition group-hover:text-white/40",
-                        active && "text-brand-300/60",
-                      )}
-                    />
-                  </button>
+                    >
+                      <Network
+                        className={cn(
+                          "h-3.5 w-3.5 shrink-0",
+                          active ? "text-brand-300" : "text-white/30",
+                        )}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-[11px] font-medium">
+                        {graph.name}
+                      </span>
+                      <span className="text-[9px] text-white/30">
+                        {knowledgeCount}
+                      </span>
+                      <ChevronRight
+                        className={cn(
+                          "h-3 w-3 shrink-0 text-white/20 transition group-hover:text-white/40",
+                          active && "text-brand-300/60",
+                        )}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setEditGraph({ id: graph.id, name: graph.name });
+                      }}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-white/40 opacity-100 transition hover:bg-white/10 hover:text-white/80 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
+                      aria-label="编辑图谱"
+                      title="重命名 / 删除图谱"
+                    >
+                      <MoreHorizontal className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 );
               })
             )}
@@ -263,6 +317,162 @@ function SidebarContent({
           </p>
         </div>
       </div>
+
+      <Modal
+        open={Boolean(editSubject)}
+        onClose={() => setEditSubject(null)}
+        title="编辑科目"
+        description="修改名称和标识色，或删除整个科目及其下所有图谱。"
+        className="max-w-md"
+      >
+        {editSubject ? (
+          <div className="space-y-4 px-6 py-5">
+            <div>
+              <label className="label" htmlFor="edit-subject-name">
+                科目名称
+              </label>
+              <input
+                id="edit-subject-name"
+                value={editSubject.name}
+                onChange={(event) =>
+                  setEditSubject({ ...editSubject, name: event.target.value })
+                }
+                autoFocus
+                className="input"
+              />
+            </div>
+            <div>
+              <p className="label">科目标识色</p>
+              <div className="flex flex-wrap gap-2">
+                {SUBJECT_COLORS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() =>
+                      setEditSubject({ ...editSubject, color: item })
+                    }
+                    className={cn(
+                      "h-8 w-8 rounded-full transition",
+                      editSubject.color === item
+                        ? "ring-2 ring-gray-900 ring-offset-2"
+                        : "hover:scale-110",
+                    )}
+                    style={{ backgroundColor: item }}
+                    aria-label={`选择颜色 ${item}`}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                className="btn-ghost text-xs text-rose-600"
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      `确定删除科目「${editSubject.name}」？其下所有图谱也会被删除。`,
+                    )
+                  ) {
+                    return;
+                  }
+                  onDeleteSubject(editSubject.id);
+                  setEditSubject(null);
+                }}
+              >
+                删除科目
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditSubject(null)}
+                  className="btn-ghost text-xs"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary text-xs"
+                  onClick={() => {
+                    const clean = editSubject.name.trim();
+                    if (!clean) return;
+                    onRenameSubject(editSubject.id, clean, editSubject.color);
+                    setEditSubject(null);
+                  }}
+                >
+                  保存
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(editGraph)}
+        onClose={() => setEditGraph(null)}
+        title="编辑图谱"
+        description="修改图谱名称，或删除整个图谱。"
+        className="max-w-md"
+      >
+        {editGraph ? (
+          <div className="space-y-4 px-6 py-5">
+            <div>
+              <label className="label" htmlFor="edit-graph-name">
+                图谱名称
+              </label>
+              <input
+                id="edit-graph-name"
+                value={editGraph.name}
+                onChange={(event) =>
+                  setEditGraph({ ...editGraph, name: event.target.value })
+                }
+                autoFocus
+                className="input"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                className="btn-ghost text-xs text-rose-600"
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      `确定删除图谱「${editGraph.name}」？其中所有知识点会被删除。`,
+                    )
+                  ) {
+                    return;
+                  }
+                  onDeleteGraph(editGraph.id);
+                  setEditGraph(null);
+                }}
+              >
+                删除图谱
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditGraph(null)}
+                  className="btn-ghost text-xs"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary text-xs"
+                  onClick={() => {
+                    const clean = editGraph.name.trim();
+                    if (!clean) return;
+                    onRenameGraph(editGraph.id, clean);
+                    setEditGraph(null);
+                  }}
+                >
+                  保存
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </>
   );
 }
@@ -279,6 +489,10 @@ export function Sidebar({
   onSelectGraph,
   onCreateSubject,
   onCreateGraph,
+  onRenameSubject,
+  onDeleteSubject,
+  onRenameGraph,
+  onDeleteGraph,
 }: {
   subjects: Subject[];
   graphs: KnowledgeGraph[];
@@ -291,6 +505,10 @@ export function Sidebar({
   onSelectGraph: (id: string) => void;
   onCreateSubject: (name: string, color: string) => void;
   onCreateGraph: (name: string) => void;
+  onRenameSubject: (id: string, name: string, color: string) => void;
+  onDeleteSubject: (id: string) => void;
+  onRenameGraph: (id: string, name: string) => void;
+  onDeleteGraph: (id: string) => void;
 }) {
   const [subjectOpen, setSubjectOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
@@ -359,6 +577,10 @@ export function Sidebar({
             onSelectGraph={onSelectGraph}
             onOpenSubjectModal={openSubject}
             onOpenGraphModal={openGraph}
+            onRenameSubject={onRenameSubject}
+            onDeleteSubject={onDeleteSubject}
+            onRenameGraph={onRenameGraph}
+            onDeleteGraph={onDeleteGraph}
           />
         </div>
       </aside>
@@ -396,6 +618,10 @@ export function Sidebar({
               onSelectGraph={onSelectGraph}
               onOpenSubjectModal={openSubject}
               onOpenGraphModal={openGraph}
+              onRenameSubject={onRenameSubject}
+              onDeleteSubject={onDeleteSubject}
+              onRenameGraph={onRenameGraph}
+              onDeleteGraph={onDeleteGraph}
               onClose={onClose}
               mobile
             />
@@ -524,6 +750,10 @@ export function Sidebar({
           </div>
         </div>
       </Modal>
+
+      
+
+      
     </>
   );
 }

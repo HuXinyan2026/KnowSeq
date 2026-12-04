@@ -12,7 +12,6 @@ import {
   type TypicalQuestion,
 } from "@/lib/types";
 import {
-  buildDemoLibrary,
   createLibraryFromLegacy,
 } from "@/lib/demo-data";
 
@@ -104,13 +103,26 @@ function normalizeLibrary(value: unknown): StudyLibrary | null {
     .filter(isGraph)
     .filter((graph) => subjectIds.has(graph.subjectId));
 
-  if (subjects.length === 0 || graphs.length === 0) return null;
+  // 升级后不再预置示例数据：旧版本留下的演示科目直接视为空库。
+  const DEMO_SUBJECT_IDS = new Set(["subj-math", "subj-physics", "subj-linear"]);
+  if (
+    subjects.length > 0 &&
+    subjects.every((subject) => DEMO_SUBJECT_IDS.has(subject.id))
+  ) {
+    return {
+      subjects: [],
+      graphs: [],
+      activeSubjectId: "",
+      activeGraphId: "",
+      exampleBank: [],
+    };
+  }
 
   let activeSubjectId =
     typeof stored.activeSubjectId === "string" &&
     subjectIds.has(stored.activeSubjectId)
       ? stored.activeSubjectId
-      : subjects[0].id;
+      : (subjects[0]?.id ?? "");
 
   let activeGraphId =
     typeof stored.activeGraphId === "string" &&
@@ -169,7 +181,13 @@ export function saveLibrary(library: StudyLibrary): boolean {
 }
 
 export function createEmptyLibrary(): StudyLibrary {
-  return buildDemoLibrary();
+  return {
+    subjects: [],
+    graphs: [],
+    activeSubjectId: "",
+    activeGraphId: "",
+    exampleBank: [],
+  };
 }
 
 export function loadMistakes(): MistakeRecord[] {

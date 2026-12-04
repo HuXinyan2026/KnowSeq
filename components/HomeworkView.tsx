@@ -140,6 +140,8 @@ export function HomeworkView({
       if (!response.ok) throw new Error(await readApiError(response));
       const payload = (await response.json()) as { data: HomeworkGrade };
       setGrade(payload.data);
+      onSaveTypicalQuestions(buildTypicalQuestions(payload.data));
+      setTypicalSaved(true);
 
       const correctItems = payload.data.items.filter((item) => item.correct);
       if (correctItems.length > 0) {
@@ -202,11 +204,7 @@ export function HomeworkView({
         payload.data.fullyCorrect
           ? "作业完全正确"
           : "作业批改完成",
-        payload.data.fullyCorrect
-          ? "已自动将正确题目归入例题库，可继续存入典型题库。"
-          : correctItems.length > 0
-            ? `已归档 ${correctItems.length} 道正确题，${wrongItems.length} 道错题已存入错题本。`
-            : `${wrongItems.length} 道错题已存入错题本。`,
+        `全部 ${payload.data.items.length} 道题已录入典型题库，答案会在查看时由 AI 生成。`,
       );
     } catch (caught) {
       const message =
@@ -248,22 +246,26 @@ export function HomeworkView({
         .join("\n")
     : "";
 
-  const saveTypical = () => {
-    if (!grade || !grade.fullyCorrect) return;
+  const buildTypicalQuestions = (data: HomeworkGrade): TypicalQuestion[] => {
     const createdAt = new Date().toISOString();
-    const questions: TypicalQuestion[] = grade.items.map((item) => ({
+    return data.items.map((item) => ({
       id: uid("typical"),
       question_type: "typical",
       createdAt,
       image,
       question: item.question || `作业第 ${item.number} 题`,
-      answer: item.correctAnswer,
-      explanation: item.comment || grade.advice || grade.summary,
+      // 只保留题目，答案和解析在查看时由大模型生成
+      answer: "",
+      explanation: "",
       knowledgePoint: item.knowledgePoint,
       subject: activeGraph?.name ?? "",
       source: "homework",
     }));
-    onSaveTypicalQuestions(questions);
+  };
+
+  const saveTypical = () => {
+    if (!grade) return;
+    onSaveTypicalQuestions(buildTypicalQuestions(grade));
     setTypicalSaved(true);
   };
 
@@ -279,7 +281,7 @@ export function HomeworkView({
             上传作业，AI 自动批改并沉淀例题。
           </h1>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-gray-500">
-            识别每一道题的对错，给出正确答案与批注；正确的题目会自动进入例题库。
+            上传作业后会自动识别每一道题；无论对错，全部题目都会录入典型题库，只保留题目，答案在查看时由 AI 生成。
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -602,22 +604,22 @@ export function HomeworkView({
                   ))}
                 </div>
 
-                {grade.fullyCorrect && (
-                  <div className="mt-4 flex flex-col items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 sm:flex-row">
+                {grade.items.length > 0 && (
+                  <div className="mt-4 flex flex-col items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 sm:flex-row">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
                         <BookMarked className="h-4 w-4" />
                       </span>
                       <div>
-                        <p className="text-xs font-bold text-emerald-900">
+                        <p className="text-xs font-bold text-brand-900">
                           {typicalSaved
-                            ? "已存入典型题库"
-                            : "这份作业全部完全正确"}
+                            ? "全部题目已录入典型题库"
+                            : "把这份作业的题目录入典型题库"}
                         </p>
-                        <p className="text-[9px] text-emerald-700">
+                        <p className="text-[9px] text-brand-700">
                           {typicalSaved
-                            ? "可到顶部「典型题库」查看"
-                            : "把标准解法沉淀下来，供以后模仿复习"}
+                            ? "答案会在查看时由 AI 生成，可到顶部「典型题库」查看"
+                            : "只保留题目，答案和解析稍后按需生成"}
                         </p>
                       </div>
                     </div>
@@ -628,18 +630,19 @@ export function HomeworkView({
                       className={cn(
                         "btn text-xs",
                         typicalSaved
-                          ? "cursor-default bg-white text-emerald-700 ring-1 ring-emerald-200"
-                          : "bg-emerald-600 text-white hover:bg-emerald-700",
+                          ? "cursor-default bg-white text-brand-700 ring-1 ring-brand-200"
+                          : "bg-brand-600 text-white hover:bg-brand-700",
                       )}
                     >
                       {typicalSaved ? (
                         <>
                           <Check className="h-3.5 w-3.5" />
-                          已存入典型题库
+                          已录入典型题库
                         </>
                       ) : (
                         <>
-                          ✅ 存入典型题库（{grade.items.length} 题）
+                          <BookMarked className="h-3.5 w-3.5" />
+                          录入全部题目（{grade.items.length} 题）
                         </>
                       )}
                     </button>

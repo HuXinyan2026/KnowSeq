@@ -13,8 +13,8 @@ import { ToastStack, type ToastItem } from "@/components/Toast";
 import { TypicalQuestionsView } from "@/components/TypicalQuestionsView";
 import { WorkspaceView } from "@/components/WorkspaceView";
 import { uid } from "@/lib/client-utils";
-import { buildDemoLibrary } from "@/lib/demo-data";
 import {
+  createEmptyLibrary,
   loadLibrary,
   loadMistakes,
   loadReport,
@@ -30,6 +30,7 @@ import {
   addExamplesToNode,
   applyKnowledgeMerge,
   findBestNodeMatch,
+  removeSubtree,
   updateNode,
 } from "@/lib/tree";
 import {
@@ -52,7 +53,7 @@ export default function HomePage() {
   );
   const [settings, setSettings] = useState<ApiSettings>(DEFAULT_SETTINGS);
   const [library, setLibrary] = useState<StudyLibrary>(() =>
-    buildDemoLibrary(),
+    createEmptyLibrary(),
   );
   const [mistakes, setMistakes] = useState<MistakeRecord[]>([]);
   const [typicalQuestions, setTypicalQuestions] = useState<TypicalQuestion[]>(
@@ -218,8 +219,95 @@ export default function HomePage() {
     notify("success", "图谱已创建", `「${name}」已添加到 ${activeSubject.name}。`);
   };
 
-  const updateGraphNodes = (nodes: KnowledgeNode[]) => {
+  const renameSubject = (subjectId: string, name: string, color: string) => {
+    setLibrary((current) => ({
+      ...current,
+      subjects: current.subjects.map((subject) =>
+        subject.id === subjectId ? { ...subject, name, color } : subject,
+      ),
+    }));
+  };
+
+  const deleteSubject = (subjectId: string) => {
     setLibrary((current) => {
+      const subjects = current.subjects.filter(
+        (subject) => subject.id !== subjectId,
+      );
+      const graphs = current.graphs.filter(
+        (graph) => graph.subjectId !== subjectId,
+      );
+      const graphIds = new Set(graphs.map((graph) => graph.id));
+      const activeSubjectId =
+        current.activeSubjectId === subjectId
+          ? (subjects[0]?.id ?? "")
+          : current.activeSubjectId;
+      const activeGraphId = graphIds.has(current.activeGraphId)
+        ? current.activeGraphId
+        : (graphs.find((graph) => graph.subjectId === activeSubjectId)?.id ??
+          "");
+      return {
+        ...current,
+        subjects,
+        graphs,
+        activeSubjectId,
+        activeGraphId,
+        exampleBank: current.exampleBank.filter((item) =>
+          graphIds.has(item.graphId),
+        ),
+      };
+    });
+  };
+
+  const renameGraph = (graphId: string, name: string) => {
+    setLibrary((current) => ({
+      ...current,
+      graphs: current.graphs.map((graph) =>
+        graph.id === graphId
+          ? { ...graph, name, updatedAt: new Date().toISOString() }
+          : graph,
+      ),
+    }));
+  };
+
+  const deleteGraph = (graphId: string) => {
+    setLibrary((current) => {
+      const graphs = current.graphs.filter((graph) => graph.id !== graphId);
+      const activeGraphId =
+        current.activeGraphId === graphId
+          ? (graphs.find(
+              (graph) => graph.subjectId === current.activeSubjectId,
+            )?.id ?? "")
+          : current.activeGraphId;
+      return {
+        ...current,
+        graphs,
+        activeGraphId,
+        exampleBank: current.exampleBank.filter(
+          (item) => item.graphId !== graphId,
+        ),
+      };
+    });
+  };
+
+  const deleteGraphNode = (nodeId: string) => {
+    setLibrary((current) => {
+      if (!current.activeGraphId) return current;
+      return {
+        ...current,
+        graphs: current.graphs.map((graph) =>
+          graph.id === current.activeGraphId
+            ? {
+                ...graph,
+                nodes: removeSubtree(graph.nodes, nodeId),
+                updatedAt: new Date().toISOString(),
+              }
+            : graph,
+        ),
+      };
+    });
+  };
+
+  const updateGraphNodes = (nodes: KnowledgeNode[]) => {    setLibrary((current) => {
       if (!current.activeGraphId) return current;
       return {
         ...current,
@@ -382,6 +470,17 @@ export default function HomePage() {
     saveTypicalQuestions(next);
   };
 
+  const updateTypicalQuestion = (
+    id: string,
+    patch: Partial<TypicalQuestion>,
+  ) => {
+    const next = typicalQuestions.map((item) =>
+      item.id === id ? { ...item, ...patch } : item,
+    );
+    setTypicalQuestions(next);
+    saveTypicalQuestions(next);
+  };
+
   const saveWrongQuestions = (records: MistakeRecord[]) => {
     if (records.length === 0) return;
     const keys = new Set(
@@ -428,6 +527,10 @@ export default function HomePage() {
         onSelectGraph={selectGraph}
         onCreateSubject={createSubject}
         onCreateGraph={createGraph}
+        onRenameSubject={renameSubject}
+        onDeleteSubject={deleteSubject}
+        onRenameGraph={renameGraph}
+        onDeleteGraph={deleteGraph}
       />
 
       <div className="flex min-h-screen flex-col lg:pl-[274px]">
@@ -463,6 +566,7 @@ export default function HomePage() {
                 notify={notify}
                 onGoWorkspace={() => handleViewChange("workspace")}
                 onUpdateNode={updateGraphNode}
+                onDeleteNode={deleteGraphNode}
               />
             </div>
           )}
@@ -512,7 +616,9 @@ export default function HomePage() {
             <div hidden={activeView !== "typical"}>
               <TypicalQuestionsView
                 questions={typicalQuestions}
+                settings={settings}
                 onDelete={deleteTypicalQuestion}
+                onUpdate={updateTypicalQuestion}
                 onGoHomework={() => handleViewChange("homework")}
                 notify={notify}
               />

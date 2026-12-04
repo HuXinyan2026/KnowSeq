@@ -371,7 +371,15 @@ export function buildDemoLibrary(): StudyLibrary {
 export function createLibraryFromLegacy(
   legacyNodes: KnowledgeNode[],
 ): StudyLibrary {
-  if (legacyNodes.length === 0) return buildDemoLibrary();
+  if (legacyNodes.length === 0) {
+    return {
+      subjects: [],
+      graphs: [],
+      activeSubjectId: "",
+      activeGraphId: "",
+      exampleBank: [],
+    };
+  }
 
   const subject: Subject = {
     id: "subj-migrated",

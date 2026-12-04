@@ -218,6 +218,14 @@ export function WorkspaceView({
 
   const startParse = async () => {
     if (processing) return;
+    if (!graphName) {
+      notify(
+        "warning",
+        "先创建知识图谱",
+        "请在左侧新建科目和图谱，再解析资料，解析结果才能保存。",
+      );
+      return;
+    }
     if (items.length === 0) {
       notify("warning", "还没有资料", "请先上传图片或 PDF。");
       return;

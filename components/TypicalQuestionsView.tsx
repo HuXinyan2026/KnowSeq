@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import {
   ArrowRight,
   BookMarked,
-  CheckCircle2,
   ImageIcon,
+  Loader2,
   Search,
   Sparkles,
   Star,
@@ -14,24 +14,29 @@ import {
 } from "lucide-react";
 import { ImageLightbox, TextLightbox } from "@/components/Lightbox";
 import { InlineMarkdown } from "@/components/Markdown";
-import { formatDate } from "@/lib/client-utils";
-import type { TypicalQuestion } from "@/lib/types";
+import { aiHeaders, formatDate, readApiError } from "@/lib/client-utils";
+import type { ApiSettings, TypicalQuestion } from "@/lib/types";
 import type { Notify } from "@/lib/ui-types";
 
 export function TypicalQuestionsView({
   questions,
+  settings,
   onDelete,
+  onUpdate,
   onGoHomework,
   notify,
 }: {
   questions: TypicalQuestion[];
+  settings: ApiSettings;
   onDelete: (id: string) => void;
+  onUpdate: (id: string, patch: Partial<TypicalQuestion>) => void;
   onGoHomework: () => void;
   notify: Notify;
 }) {
   const [query, setQuery] = useState("");
   const [image, setImage] = useState<TypicalQuestion | null>(null);
   const [answer, setAnswer] = useState<TypicalQuestion | null>(null);
+  const [generatingId, setGeneratingId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -49,6 +54,61 @@ export function TypicalQuestionsView({
     notify("success", "已从典型题库移除");
   };
 
+  const generateAnswer = async (item: TypicalQuestion) => {
+    if (!settings.apiKey) {
+      notify("warning", "需要先配置 API Key", "生成答案需要调用文本模型。");
+      return;
+    }
+    setGeneratingId(item.id);
+    try {
+      const response = await fetch("/api/answer", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...aiHeaders(settings),
+        },
+        body: JSON.stringify({
+          question: item.question,
+          knowledgePoint: item.knowledgePoint,
+        }),
+      });
+      if (!response.ok) throw new Error(await readApiError(response));
+      const payload = (await response.json()) as {
+        data: { answer: string; explanation: string };
+      };
+      onUpdate(item.id, {
+        answer: payload.data.answer,
+        explanation: payload.data.explanation,
+      });
+      setAnswer((current) =>
+        current && current.id === item.id
+          ? {
+              ...current,
+              answer: payload.data.answer,
+              explanation: payload.data.explanation,
+            }
+          : current,
+      );
+      notify("success", "答案已生成", "已保存到本地题库。");
+    } catch (caught) {
+      notify(
+        "error",
+        "生成失败",
+        caught instanceof Error ? caught.message : "请稍后重试。",
+      );
+    } finally {
+      setGeneratingId(null);
+    }
+  };
+
+  const openAnswer = (item: TypicalQuestion) => {
+    if (!item.answer) {
+      void generateAnswer(item);
+      return;
+    }
+    setAnswer(item);
+  };
+
   return (
     <div className="mx-auto w-full max-w-[1500px] px-3 pb-10 pt-5 sm:px-5 lg:px-6">
       <div className="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
@@ -58,10 +118,10 @@ export function TypicalQuestionsView({
             Typical Questions
           </p>
           <h1 className="text-balance text-2xl font-bold tracking-tight text-gray-900 sm:text-[28px]">
-            典型题库 · 把完全正确的解法留下来。
+            典型题库 · 把作业里的好题留下来。
           </h1>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-gray-500">
-            作业批改中「100 分 / 回答完全正确」的题目会进入这里，作为以后复习和模仿的标准范例。
+            作业中识别到的每一道题都会进入这里；只保留题目，答案和解析在需要时由 AI 生成。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -90,8 +150,7 @@ export function TypicalQuestionsView({
             典型题库还是空的
           </h2>
           <p className="mt-1.5 max-w-md text-sm leading-relaxed text-gray-500">
-            去作业录入上传一份全对的作业，AI 判定「回答完全正确」后，点击底部的
-            ✅ 存入典型题库 即可。
+            去作业录入上传作业图片，系统会识别每一道题并自动录入；答案会在你查看时由 AI 生成。
           </p>
           <button
             type="button"
@@ -130,9 +189,9 @@ export function TypicalQuestionsView({
                     <ImageIcon className="h-8 w-8" />
                   </span>
                 )}
-                <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600/90 px-2 py-0.5 text-[8px] font-bold text-white backdrop-blur">
-                  <CheckCircle2 className="h-2.5 w-2.5" />
-                  回答完全正确
+                <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-brand-600/90 px-2 py-0.5 text-[8px] font-bold text-white backdrop-blur">
+                  <Star className="h-2.5 w-2.5" />
+                  典型题
                 </span>
                 <span className="absolute bottom-2 right-2">
                   <span className="inline-flex items-center gap-1 rounded-full bg-gray-900/65 px-2 py-1 text-[8px] text-white backdrop-blur">
@@ -155,17 +214,32 @@ export function TypicalQuestionsView({
                   <InlineMarkdown content={item.question} />
                 </p>
                 <p className="mt-1.5 line-clamp-2 text-[9px] leading-relaxed text-gray-500">
-                  答案：
-                  <InlineMarkdown content={item.answer} />
+                  {item.answer ? (
+                    <>
+                      答案：
+                      <InlineMarkdown content={item.answer} />
+                    </>
+                  ) : (
+                    <span className="text-gray-400">答案待生成</span>
+                  )}
                 </p>
                 <div className="mt-auto flex items-center justify-between gap-2 pt-3">
                   <button
                     type="button"
-                    onClick={() => setAnswer(item)}
-                    className="inline-flex items-center gap-1 text-[9px] font-semibold text-brand-700 hover:underline"
+                    onClick={() => openAnswer(item)}
+                    disabled={generatingId === item.id}
+                    className="inline-flex items-center gap-1 text-[9px] font-semibold text-brand-700 hover:underline disabled:cursor-wait disabled:opacity-60"
                   >
-                    <Sparkles className="h-3 w-3" />
-                    放大解析
+                    {generatingId === item.id ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3 w-3" />
+                    )}
+                    {item.answer
+                      ? "放大解析"
+                      : generatingId === item.id
+                        ? "生成中…"
+                        : "AI 生成答案"}
                   </button>
                   <button
                     type="button"

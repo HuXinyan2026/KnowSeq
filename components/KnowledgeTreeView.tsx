@@ -16,6 +16,7 @@ import {
   Send,
   Sparkles,
   StickyNote,
+  Trash2,
   Wand2,
   XCircle,
 } from "lucide-react";
@@ -171,6 +172,7 @@ export function KnowledgeTreeView({
   notify,
   onGoWorkspace,
   onUpdateNode,
+  onDeleteNode,
 }: {
   graph: KnowledgeGraph | null;
   subject: Subject | null;
@@ -180,6 +182,7 @@ export function KnowledgeTreeView({
   notify: Notify;
   onGoWorkspace: () => void;
   onUpdateNode: (nodeId: string, patch: Partial<KnowledgeNode>) => void;
+  onDeleteNode: (nodeId: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -491,6 +494,31 @@ export function KnowledgeTreeView({
                           : `${nodes.filter((node) => node.parent_id === selected.id).length} 个直接下级`}
                       </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const childCount = nodes.filter(
+                          (node) => node.parent_id === selected.id,
+                        ).length;
+                        if (
+                          !window.confirm(
+                            childCount > 0
+                              ? `确定删除「${selected.name}」及其下 ${childCount} 个直接下级吗？`
+                              : `确定删除「${selected.name}」吗？`,
+                          )
+                        ) {
+                          return;
+                        }
+                        onDeleteNode(selected.id);
+                        setSelectedId(null);
+                        notify("success", "已删除节点");
+                      }}
+                      className="rounded-lg p-1.5 text-gray-300 transition hover:bg-rose-50 hover:text-rose-600"
+                      aria-label="删除当前节点"
+                      title="删除当前节点及其子节点"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
                 </div>
 

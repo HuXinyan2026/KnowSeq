@@ -23,7 +23,7 @@ import {
   formatDate,
   readApiError,
 } from "@/lib/client-utils";
-import { DEMO_ANALYTICS, DEMO_REPORT_MISTAKES } from "@/lib/demo-data";
+
 import type {
   ApiSettings,
   ExampleBankItem,
@@ -48,8 +48,18 @@ function scoreLabel(score: number) {
   return "重点补齐";
 }
 
-function TrendChart() {
-  const weeks = DEMO_ANALYTICS.weeks;
+function TrendChart({
+  weeks,
+}: {
+  weeks: { label: string; mistakes: number; corrected: number }[];
+}) {
+  if (weeks.length === 0) {
+    return (
+      <div className="flex h-[280px] items-center justify-center text-xs text-gray-400">
+        还没有错题数据，录入错题后这里会显示趋势。
+      </div>
+    );
+  }
   const width = 760;
   const height = 280;
   const left = 34;
@@ -58,7 +68,7 @@ function TrendChart() {
   const right = 16;
   const chartWidth = width - left - right;
   const chartHeight = height - top - bottom;
-  const maxValue = 9;
+  const maxValue = Math.max(4, ...weeks.map((week) => week.mistakes));
   const groupWidth = chartWidth / weeks.length;
   const barWidth = 18;
 
@@ -277,16 +287,66 @@ export function AnalyticsView({
   const [usedDemo, setUsedDemo] = useState(false);
 
   const stats = useMemo(() => {
-    const categories = DEMO_ANALYTICS.categories;
-    const top = categories[0];
+    if (mistakes.length === 0) {
+      return {
+        total: 0,
+        realTotal: 0,
+        top: "—",
+        ratio: 0,
+        examples: exampleBank.length,
+      };
+    }
+    const counts = new Map<string, number>();
+    for (const item of mistakes) {
+      const key = item.diagnosis?.errorType || "未分类";
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
     return {
-      total: DEMO_ANALYTICS.totalMistakes,
+      total: mistakes.length,
       realTotal: mistakes.length,
-      top: top?.name ?? "计算粗心",
-      ratio: DEMO_ANALYTICS.correctedRate,
+      top: sorted[0]?.[0] ?? "—",
+      ratio: 0,
       examples: exampleBank.length,
     };
-  }, [mistakes.length, exampleBank.length]);
+  }, [mistakes, exampleBank.length]);
+
+  const trendWeeks = useMemo(() => {
+    if (mistakes.length === 0) return [];
+    const now = Date.now();
+    const weeks = Array.from({ length: 8 }, (_, index) => {
+      const start = now - (7 - index) * 7 * 24 * 60 * 60 * 1000;
+      return {
+        label: `第 ${index + 1} 周`,
+        mistakes: 0,
+        corrected: 0,
+        start,
+        end: start + 7 * 24 * 60 * 60 * 1000,
+      };
+    });
+    for (const item of mistakes) {
+      const time = new Date(item.createdAt).getTime();
+      const week = weeks.find((entry) => time >= entry.start && time < entry.end);
+      if (week) week.mistakes += 1;
+    }
+    return weeks;
+  }, [mistakes]);
+
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of mistakes) {
+      const key = item.diagnosis?.errorType || "未分类";
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const colors = ["#F59E0B", "#8B5CF6", "#3B82F6", "#F43F5E", "#06B6D4"];
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, value], index) => ({
+        name,
+        value,
+        color: colors[index % colors.length],
+      }));
+  }, [mistakes]);
 
   const generate = async () => {
     if (!settings.apiKey) {
@@ -294,8 +354,16 @@ export function AnalyticsView({
       onOpenSettings();
       return;
     }
-    const useDemo = mistakes.length === 0;
-    const source = useDemo ? DEMO_REPORT_MISTAKES : mistakes;
+    if (mistakes.length === 0) {
+      notify(
+        "warning",
+        "还没有错题",
+        "先录入几道错题，AI 才能基于真实数据生成分析报告。",
+      );
+      return;
+    }
+    const useDemo = false;
+    const source = mistakes;
 
     setGenerating(true);
     setError("");
@@ -322,9 +390,7 @@ export function AnalyticsView({
       notify(
         "success",
         "AI 个性分析报告已生成",
-        useDemo
-          ? "当前没有真实错题，本次使用演示错题生成预览报告。"
-          : "报告基于你的真实错题记录。",
+        "报告基于你的真实错题记录。",
       );
     } catch (caught) {
       const message =
@@ -384,7 +450,7 @@ export function AnalyticsView({
             看见错误背后的模式。
           </h1>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-gray-500">
-            近期趋势使用演示数据展示。点击中央按钮，AI 会结合当前错题与知识树，生成一份长文个性分析。
+            趋势和分类都来自你的真实错题。录入错题后，AI 会结合错题与知识树生成一份长文个性分析。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -414,15 +480,15 @@ export function AnalyticsView({
         </div>
       </div>
 
-      <div className="mb-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[9px] text-amber-800">
-        <Sparkles className="h-3.5 w-3.5 shrink-0" />
-        趋势图与错误分类为演示数据，用于展示学情面板效果。
-        {stats.realTotal > 0 && (
-          <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[8px] font-semibold text-amber-700">
-            已接入 {stats.realTotal} 道真实错题
+      {stats.realTotal > 0 && (
+        <div className="mb-3 flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-[9px] text-brand-800">
+          <Sparkles className="h-3.5 w-3.5 shrink-0" />
+          趋势图与错误分类基于你的真实错题数据。
+          <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[8px] font-semibold text-brand-700">
+            已接入 {stats.realTotal} 道错题
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
@@ -504,43 +570,53 @@ export function AnalyticsView({
               </span>
             </div>
           </div>
-          <TrendChart />
+          <TrendChart weeks={trendWeeks} />
         </section>
 
         <section className="card p-4">
           <h2 className="section-title">错误类型分布</h2>
           <p className="mt-0.5 text-[10px] text-gray-400">
-            计算粗心仍是最主要来源
+            {categories[0]
+              ? `最高频：${categories[0].name}`
+              : "还没有错题数据"}
           </p>
-          <div className="mt-4 space-y-3">
-            {DEMO_ANALYTICS.categories.map((category) => {
-              const max = DEMO_ANALYTICS.categories[0].value;
-              return (
-                <div key={category.name}>
-                  <div className="mb-1 flex items-center justify-between text-[10px]">
-                    <span className="font-medium text-gray-600">
-                      {category.name}
-                    </span>
-                    <span className="font-mono font-semibold text-gray-800">
-                      {category.value}
-                    </span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-gray-100">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${Math.max(6, (category.value / max) * 100)}%`,
-                        backgroundColor: category.color,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-4 rounded-xl bg-gray-50 p-3 text-[9px] leading-relaxed text-gray-500">
-            高频问题集中在「计算粗心」和「概念不清」，个性化报告会进一步分析题型掌握。
-          </div>
+          {categories.length === 0 ? (
+            <p className="mt-8 text-center text-[10px] text-gray-400">
+              录入错题后，这里会显示错误类型分布。
+            </p>
+          ) : (
+            <>
+              <div className="mt-4 space-y-3">
+                {categories.map((category) => {
+                  const max = categories[0].value;
+                  return (
+                    <div key={category.name}>
+                      <div className="mb-1 flex items-center justify-between text-[10px]">
+                        <span className="font-medium text-gray-600">
+                          {category.name}
+                        </span>
+                        <span className="font-mono font-semibold text-gray-800">
+                          {category.value}
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-gray-100">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.max(6, (category.value / max) * 100)}%`,
+                            backgroundColor: category.color,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-4 rounded-xl bg-gray-50 p-3 text-[9px] leading-relaxed text-gray-500">
+                高频问题集中在「{categories[0].name}」，个性化报告会进一步分析题型掌握。
+              </div>
+            </>
+          )}
         </section>
       </div>
 
@@ -590,7 +666,7 @@ export function AnalyticsView({
           </button>
           {mistakes.length === 0 && (
             <p className="relative mt-2 text-[9px] text-gray-400">
-              当前没有真实错题，将使用演示数据生成预览报告
+              先录入错题后再生成报告
             </p>
           )}
         </section>
