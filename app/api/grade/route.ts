@@ -19,7 +19,7 @@ import type { GradeItem, HomeworkGrade } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 180;
+export const maxDuration = 120;
 
 const MAX_IMAGE_DATA_URL = 9 * 1024 * 1024;
 
@@ -128,7 +128,7 @@ export async function POST(request: NextRequest) {
       ],
       temperature: 0.1,
       maxTokens: 5000,
-      timeoutMs: 150_000,
+      timeoutMs: 60_000,
     });
 
     return Response.json({

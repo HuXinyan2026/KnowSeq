@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
       ],
       temperature: 0.6,
       maxTokens: 2200,
-      timeoutMs: 100_000,
+      timeoutMs: 60_000,
     });
 
     const record = toRecord(parseModelJson(raw, "object"));

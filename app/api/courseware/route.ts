@@ -34,7 +34,7 @@ import type {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
+export const maxDuration = 120;
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_BATCH_PAGES = 30;
@@ -103,7 +103,7 @@ async function extractTextBatch(
     ],
     temperature: 0.1,
     maxTokens: 7000,
-    timeoutMs: 180_000,
+    timeoutMs: 60_000,
   });
   return rawToRecords(raw);
 }
@@ -137,7 +137,7 @@ async function extractVisionBatch(
     ],
     temperature: 0.1,
     maxTokens: 7000,
-    timeoutMs: 180_000,
+    timeoutMs: 60_000,
   });
   return rawToRecords(raw);
 }

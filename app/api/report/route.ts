@@ -24,7 +24,7 @@ import type {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 180;
+export const maxDuration = 120;
 
 const DIMENSION_DEFS: { key: string; name: string }[] = [
   { key: "calculation", name: "计算严谨" },
@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
       ],
       temperature: 0.35,
       maxTokens: 4000,
-      timeoutMs: 150_000,
+      timeoutMs: 60_000,
     });
 
     const report = normalizeReport(parseModelJson(raw, "object"));

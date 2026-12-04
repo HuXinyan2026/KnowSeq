@@ -25,7 +25,7 @@ import type {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 180;
+export const maxDuration = 120;
 
 const MAX_IMAGE_DATA_URL = 9 * 1024 * 1024;
 
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
       ],
       temperature: 0.15,
       maxTokens: 4096,
-      timeoutMs: 150_000,
+      timeoutMs: 60_000,
     });
 
     const diagnosis = normalizeDiagnosis(parseModelJson(raw, "object"));

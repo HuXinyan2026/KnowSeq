@@ -23,14 +23,17 @@ import type {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
+// EdgeOne Cloud Functions 的单次执行上限是 120s（默认 30s），
+// 这里与 edgeone.json 的 cloudFunctions.nodejs.maxDuration 保持一致。
+export const maxDuration = 120;
 
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_IMAGES = 10;
-const MAX_CHARS = 36_000;
+// 120s 内最多串行处理 2 段，保证在函数超时前能发出 result。
+const MAX_CHARS = 24_000;
 const CHUNK_SIZE = 12_000;
-const MAX_CHUNKS = 3;
+const MAX_CHUNKS = 2;
 
 function isPdfFile(file: File): boolean {
   return (
@@ -114,7 +117,7 @@ async function extractKnowledge(
       ],
       temperature: 0.1,
       maxTokens: 5000,
-      timeoutMs: 120_000,
+      timeoutMs: 55_000,
     });
 
     const parsed = parseModelJson(raw, "array");
