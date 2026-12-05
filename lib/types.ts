@@ -196,24 +196,6 @@ export interface HomeworkGrade {
   advice: string;
 }
 
-export interface CoursewareParseResult {
-  nodes: KnowledgeNode[];
-  fileName: string;
-  chars: number;
-  truncated: boolean;
-  model: string;
-  pages?: number;
-  scanned?: boolean;
-  warnings?: string[];
-  pageStart?: number;
-  pageEnd?: number;
-  totalPages?: number;
-  hasMore?: boolean;
-  nextPageStart?: number;
-  nextPageEnd?: number;
-  batchNodeCount?: number;
-}
-
 export interface ReportDimension {
   key: string;
   name: string;
@@ -240,24 +222,3 @@ export interface ProgressEvent {
   error?: string;
   code?: string;
 }
-
-export type CoursewareStage =
-  | "reading"
-  | "rendering"
-  | "vision"
-  | "structuring"
-  | "merging"
-  | "saving";
-
-export interface CoursewareProgressEvent {
-  type: "progress" | "result" | "error";
-  progress?: number;
-  stage?: CoursewareStage;
-  message?: string;
-  page?: number;
-  totalPages?: number;
-  data?: CoursewareParseResult;
-  error?: string;
-  code?: string;
-}
-
