@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@cloudbase/node-sdk": "^4.2.1",
+    "jsonrepair": "^3.11.0",
     "pdf-parse": "1.1.1"
   }
 }

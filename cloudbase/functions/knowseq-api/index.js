@@ -2,6 +2,13 @@ const tcb = require("@cloudbase/node-sdk");
 const http = require("node:http");
 const pdf = require("pdf-parse");
 
+let jsonrepair = null;
+try {
+  ({ jsonrepair } = require("jsonrepair"));
+} catch {
+  // Optional fallback; the loose parser below still works without it.
+}
+
 const ENV_ID = process.env.TCB_ENV || "late-gecko-d7g95fuete4927ecb";
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || "";
 const DEEPSEEK_URL =
@@ -252,8 +259,18 @@ function repairJsonControls(value) {
 function parseJsonLoose(raw) {
   const cleaned = stripJsonFence(raw);
   const repaired = repairJsonControls(cleaned).replace(/,\s*([}\]])/g, "$1");
+  const candidates = [cleaned, repairJsonControls(cleaned), repaired];
+  if (jsonrepair) {
+    for (const source of [cleaned, repaired]) {
+      try {
+        candidates.push(jsonrepair(source));
+      } catch {
+        // jsonrepair may reject unrecoverable/truncated input; try next.
+      }
+    }
+  }
   let lastError;
-  for (const candidate of [cleaned, repairJsonControls(cleaned), repaired]) {
+  for (const candidate of candidates) {
     try {
       return JSON.parse(candidate);
     } catch (error) {
@@ -604,7 +621,7 @@ async function callVisionJson(
           },
         ],
         temperature: 0.1,
-        max_tokens: 5000,
+        max_tokens: 8000,
       }),
       signal: AbortSignal.timeout(90000),
     });
@@ -1323,9 +1340,9 @@ async function callVisionText(prompt, imageDataUrl) {
         },
       ],
       temperature: 0,
-      max_tokens: 5000,
+      max_tokens: 6000,
     }),
-    signal: AbortSignal.timeout(55000),
+    signal: AbortSignal.timeout(90000),
   });
   if (!response.ok) {
     const detail = await response.text();
