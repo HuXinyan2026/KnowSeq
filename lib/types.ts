@@ -3,7 +3,6 @@ export type ViewKey =
   | "knowledge"
   | "mistakes"
   | "homework"
-  | "courseware"
   | "typical"
   | "analytics";
 

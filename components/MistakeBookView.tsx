@@ -30,6 +30,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { ImageLightbox, TextLightbox } from "@/components/Lightbox";
+import { CLOUDBASE_MODE, diagnoseWithCloudBase, solveWithCloudBase } from "@/lib/cloudbase";
 import {
   aiHeaders,
   cn,
@@ -177,6 +178,7 @@ export function MistakeBookView({
 }) {
   const [image, setImage] = useState("");
   const [imageName, setImageName] = useState("");
+  const [cloudImageFile, setCloudImageFile] = useState<File | null>(null);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [knowledgePoint, setKnowledgePoint] = useState("");
@@ -232,6 +234,12 @@ export function MistakeBookView({
       const dataUrl = await compressImage(file, 1600, 0.82);
       setImage(dataUrl);
       setImageName(file.name);
+      const blob = await (await fetch(dataUrl)).blob();
+      setCloudImageFile(
+        new File([blob], `${Date.now()}-mistake.jpg`, {
+          type: "image/jpeg",
+        }),
+      );
       setActiveId(null);
       resetResult();
     } catch {
@@ -250,6 +258,12 @@ export function MistakeBookView({
     answerText: string,
     questionText: string,
   ): Promise<Diagnosis> => {
+    if (CLOUDBASE_MODE) {
+      if (!cloudImageFile) {
+        throw new Error("图片还没有准备好，请重新选择错题照片。");
+      }
+      return diagnoseWithCloudBase(cloudImageFile, questionText, answerText);
+    }
     const response = await fetch("/api/diagnose", {
       method: "POST",
       headers: {
@@ -268,12 +282,12 @@ export function MistakeBookView({
   };
 
   const runDiagnosis = async () => {
-    if (!settings.apiKey) {
+    if (!CLOUDBASE_MODE && !settings.apiKey) {
       notify("warning", "需要先配置 API Key", "AI 诊断需要调用模型。");
       onOpenSettings();
       return;
     }
-    if (!settings.visionModel) {
+    if (!CLOUDBASE_MODE && !settings.visionModel) {
       notify(
         "warning",
         "需要视觉模型",
@@ -295,33 +309,46 @@ export function MistakeBookView({
     setPhase("solving");
 
     try {
-      const solveResponse = await fetch("/api/solve", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...aiHeaders(settings),
-        },
-        body: JSON.stringify({ image }),
-      });
-      if (!solveResponse.ok) throw new Error(await readApiError(solveResponse));
-      const solved = (await solveResponse.json()) as { data: SolvedQuestion };
-      if (!solved.data.answer?.trim()) {
+      let solved: SolvedQuestion;
+      if (CLOUDBASE_MODE) {
+        if (!cloudImageFile) {
+          throw new Error("图片还没有准备好，请重新选择错题照片。");
+        }
+        solved = await solveWithCloudBase(cloudImageFile);
+      } else {
+        const solveResponse = await fetch("/api/solve", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...aiHeaders(settings),
+          },
+          body: JSON.stringify({ image }),
+        });
+        if (!solveResponse.ok) {
+          throw new Error(await readApiError(solveResponse));
+        }
+        const solvedPayload = (await solveResponse.json()) as {
+          data: SolvedQuestion;
+        };
+        solved = solvedPayload.data;
+      }
+      if (!solved.answer?.trim()) {
         throw new Error("AI 没有生成有效标准答案，请重试。");
       }
 
-      setQuestion(solved.data.question || "");
-      setAnswer(solved.data.answer);
-      setAnswerDraft(solved.data.answer);
-      setKnowledgePoint(solved.data.knowledgePoint || "");
-      setDifficulty(solved.data.difficulty || "");
+      setQuestion(solved.question || "");
+      setAnswer(solved.answer);
+      setAnswerDraft(solved.answer);
+      setKnowledgePoint(solved.knowledgePoint || "");
+      setDifficulty(solved.difficulty || "");
       setPhase("diagnosing");
 
       const result = await requestDiagnosis(
-        solved.data.answer,
-        solved.data.question || "",
+        solved.answer,
+        solved.question || "",
       );
       setDiagnosis(result);
-      setLastDiagnosedAnswer(solved.data.answer);
+      setLastDiagnosedAnswer(solved.answer);
       notify("success", "AI 诊断完成", "已生成标准答案并定位具体步骤。");
     } catch (caught) {
       const message =
@@ -399,6 +426,18 @@ export function MistakeBookView({
   const loadMistake = (record: MistakeRecord) => {
     setImage(record.image);
     setImageName("历史错题");
+    if (CLOUDBASE_MODE && record.image) {
+      void (async () => {
+        try {
+          const blob = await (await fetch(record.image)).blob();
+          setCloudImageFile(
+            new File([blob], "history-mistake.jpg", { type: "image/jpeg" }),
+          );
+        } catch {
+          setCloudImageFile(null);
+        }
+      })();
+    }
     setQuestion(record.question);
     setAnswer(record.standardAnswer);
     setAnswerDraft(record.standardAnswer);
@@ -419,6 +458,7 @@ export function MistakeBookView({
     if (activeId === id) {
       setImage("");
       setImageName("");
+      setCloudImageFile(null);
       setActiveId(null);
       resetResult();
     }
@@ -509,6 +549,7 @@ export function MistakeBookView({
                 onClick={() => {
                   setImage("");
                   setImageName("");
+                  setCloudImageFile(null);
                   setActiveId(null);
                   resetResult();
                 }}

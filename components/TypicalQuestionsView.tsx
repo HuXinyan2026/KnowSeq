@@ -118,10 +118,10 @@ export function TypicalQuestionsView({
             Typical Questions
           </p>
           <h1 className="text-balance text-2xl font-bold tracking-tight text-gray-900 sm:text-[28px]">
-            典型题库 · 把作业里的好题留下来。
+            典型题库 · 把值得复盘的题目留下来。
           </h1>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-gray-500">
-            作业中识别到的每一道题都会进入这里；只保留题目，答案和解析在需要时由 AI 生成。
+            作业中识别到的题目可以按需选择加入，不必整份作业全对；只保留题目，答案由 AI 按需生成。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -150,7 +150,7 @@ export function TypicalQuestionsView({
             典型题库还是空的
           </h2>
           <p className="mt-1.5 max-w-md text-sm leading-relaxed text-gray-500">
-            去作业录入上传作业图片，系统会识别每一道题并自动录入；答案会在你查看时由 AI 生成。
+            去作业录入上传并批改作业，勾选想保留的题目后点击「加入典型题库」；答案会在查看时由 AI 生成。
           </p>
           <button
             type="button"

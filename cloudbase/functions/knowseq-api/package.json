@@ -1,0 +1,16 @@
+{
+  "name": "knowseq-api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.2.1",
+    "pdf-parse": "1.1.1"
+  }
+}

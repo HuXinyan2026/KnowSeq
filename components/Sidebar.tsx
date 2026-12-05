@@ -724,7 +724,7 @@ export function Sidebar({
           </div>
           <div className="flex items-start gap-2 rounded-xl border border-brand-100 bg-brand-50/70 p-3 text-[11px] leading-relaxed text-brand-800">
             <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            新图谱默认为空，可以从工作台、课件录入页面导入内容。
+            新图谱默认为空，可以从工作台导入内容。
           </div>
           {error && (
             <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">

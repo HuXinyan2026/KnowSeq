@@ -1,0 +1,17 @@
+#!/bin/bash
+set -e
+
+cd "$(dirname "$0")"
+
+if [ -x /var/lang/nodejs/bin/node ]; then
+  NODE_BIN=/var/lang/nodejs/bin/node
+elif [ -x /var/lang/node18/bin/node ]; then
+  NODE_BIN=/var/lang/node18/bin/node
+elif [ -x /var/lang/node/bin/node ]; then
+  NODE_BIN=/var/lang/node/bin/node
+else
+  NODE_BIN=node
+fi
+
+export PORT="${PORT:-9000}"
+exec "$NODE_BIN" index.js

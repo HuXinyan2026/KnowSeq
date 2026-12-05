@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   Menu,
   Network,
-  Presentation,
   Settings2,
   SquarePen,
 } from "lucide-react";
@@ -23,7 +22,6 @@ const NAV_ITEMS: {
   { key: "knowledge", label: "知识树", icon: Network },
   { key: "mistakes", label: "错题本", icon: SquarePen },
   { key: "homework", label: "作业录入", icon: ClipboardCheck },
-  { key: "courseware", label: "课件录入", icon: Presentation },
   { key: "typical", label: "典型题库", icon: BookMarked },
   { key: "analytics", label: "学情分析", icon: BarChart3 },
 ];

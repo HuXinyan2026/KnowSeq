@@ -420,7 +420,7 @@ function GraphTreeCanvas({
         </div>
         <p className="text-sm font-semibold text-gray-700">图谱还是空的</p>
         <p className="max-w-xs text-center text-[11px] leading-relaxed text-gray-400">
-          去工作台或课件录入页面导入资料，生成第一棵知识树。
+          去工作台导入资料，生成第一棵知识树。
         </p>
       </div>
     );

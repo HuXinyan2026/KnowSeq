@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { ImageLightbox, TextLightbox } from "@/components/Lightbox";
 import { InlineMarkdown, Markdown } from "@/components/Markdown";
+import { CLOUDBASE_MODE, gradeWithCloudBase } from "@/lib/cloudbase";
 import {
   aiHeaders,
   cn,
@@ -62,11 +63,15 @@ export function HomeworkView({
 }) {
   const [image, setImage] = useState("");
   const [imageName, setImageName] = useState("");
+  const [cloudImageFile, setCloudImageFile] = useState<File | null>(null);
   const [grade, setGrade] = useState<HomeworkGrade | null>(null);
   const [phase, setPhase] = useState<"idle" | "grading">("idle");
   const [error, setError] = useState("");
   const [collectedCount, setCollectedCount] = useState(0);
   const [typicalSaved, setTypicalSaved] = useState(false);
+  const [typicalSelection, setTypicalSelection] = useState<Set<number>>(
+    new Set(),
+  );
   const [imageLightbox, setImageLightbox] = useState(false);
   const [answerLightbox, setAnswerLightbox] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -86,10 +91,17 @@ export function HomeworkView({
       const dataUrl = await compressImage(file, 1700, 0.82);
       setImage(dataUrl);
       setImageName(file.name);
+      const blob = await (await fetch(dataUrl)).blob();
+      setCloudImageFile(
+        new File([blob], `${Date.now()}-homework.jpg`, {
+          type: "image/jpeg",
+        }),
+      );
       setGrade(null);
       setError("");
       setCollectedCount(0);
       setTypicalSaved(false);
+      setTypicalSelection(new Set());
     } catch {
       notify("error", "读取图片失败", "请换一张图片重试。");
     }
@@ -103,12 +115,12 @@ export function HomeworkView({
   };
 
   const gradeHomework = async () => {
-    if (!settings.apiKey) {
+    if (!CLOUDBASE_MODE && !settings.apiKey) {
       notify("warning", "需要先配置 API Key", "AI 批改需要调用视觉模型。");
       onOpenSettings();
       return;
     }
-    if (!settings.visionModel) {
+    if (!CLOUDBASE_MODE && !settings.visionModel) {
       notify("warning", "需要视觉模型", "请配置 qwen3-vl-plus 等支持图片的模型。");
       onOpenSettings();
       return;
@@ -123,27 +135,41 @@ export function HomeworkView({
     setGrade(null);
     setCollectedCount(0);
     setTypicalSaved(false);
+    setTypicalSelection(new Set());
     setAnswerLightbox(false);
 
     try {
-      const response = await fetch("/api/grade", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...aiHeaders(settings),
-        },
-        body: JSON.stringify({
-          image,
-          subject: activeGraph?.name ?? "",
-        }),
-      });
-      if (!response.ok) throw new Error(await readApiError(response));
-      const payload = (await response.json()) as { data: HomeworkGrade };
-      setGrade(payload.data);
-      onSaveTypicalQuestions(buildTypicalQuestions(payload.data));
-      setTypicalSaved(true);
+      let gradeData: HomeworkGrade;
+      if (CLOUDBASE_MODE) {
+        if (!cloudImageFile) {
+          throw new Error("图片还没有准备好，请重新选择照片。");
+        }
+        gradeData = await gradeWithCloudBase(
+          cloudImageFile,
+          activeGraph?.name ?? "",
+        );
+      } else {
+        const response = await fetch("/api/grade", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...aiHeaders(settings),
+          },
+          body: JSON.stringify({
+            image,
+            subject: activeGraph?.name ?? "",
+          }),
+        });
+        if (!response.ok) throw new Error(await readApiError(response));
+        const payload = (await response.json()) as { data: HomeworkGrade };
+        gradeData = payload.data;
+      }
+      setGrade(gradeData);
+      setTypicalSelection(
+        new Set(gradeData.items.map((item, index) => (item.question ? index : -1)).filter((index) => index >= 0)),
+      );
 
-      const correctItems = payload.data.items.filter((item) => item.correct);
+      const correctItems = gradeData.items.filter((item) => item.correct);
       if (correctItems.length > 0) {
         const bankItems: ExampleBankItem[] = correctItems.map((item) => ({
           id: uid("bank"),
@@ -158,14 +184,14 @@ export function HomeworkView({
         setCollectedCount(bankItems.length);
       }
 
-      const wrongItems = payload.data.items.filter((item) => !item.correct);
+      const wrongItems = gradeData.items.filter((item) => !item.correct);
       if (wrongItems.length > 0) {
         const createdAt = new Date().toISOString();
         const wrongRecords: MistakeRecord[] = wrongItems.map((item) => {
           const diagnosis: Diagnosis = {
             summary:
               item.comment ||
-              payload.data.summary ||
+              gradeData.summary ||
               "作业中的这道题没有完全做对。",
             errorType: "作业错误",
             whereStuck: item.comment,
@@ -180,7 +206,7 @@ export function HomeworkView({
             correctSolution: item.correctAnswer
               ? [item.correctAnswer]
               : [],
-            advice: payload.data.advice,
+            advice: gradeData.advice,
           };
 
           return {
@@ -201,10 +227,14 @@ export function HomeworkView({
 
       notify(
         "success",
-        payload.data.fullyCorrect
+        gradeData.fullyCorrect
           ? "作业完全正确"
           : "作业批改完成",
-        `全部 ${payload.data.items.length} 道题已录入典型题库，答案会在查看时由 AI 生成。`,
+        gradeData.fullyCorrect
+          ? "已自动将正确题目归入例题库，可在下方选择加入典型题库。"
+          : correctItems.length > 0
+            ? `已归档 ${correctItems.length} 道正确题，${wrongItems.length} 道错题已存入错题本；可在下方选择题目加入典型题库。`
+            : `${wrongItems.length} 道错题已存入错题本；可在下方选择题目加入典型题库。`,
       );
     } catch (caught) {
       const message =
@@ -246,27 +276,41 @@ export function HomeworkView({
         .join("\n")
     : "";
 
-  const buildTypicalQuestions = (data: HomeworkGrade): TypicalQuestion[] => {
+  const saveTypical = () => {
+    if (!grade) return;
+    const selected = grade.items
+      .map((item, index) => ({ item, index }))
+      .filter(({ item, index }) => typicalSelection.has(index) && item.question);
+    if (selected.length === 0) {
+      notify("warning", "还没有选择题目", "请勾选要加入典型题库的题目。");
+      return;
+    }
     const createdAt = new Date().toISOString();
-    return data.items.map((item) => ({
+    const questions: TypicalQuestion[] = selected.map(({ item }) => ({
       id: uid("typical"),
       question_type: "typical",
       createdAt,
       image,
-      question: item.question || `作业第 ${item.number} 题`,
-      // 只保留题目，答案和解析在查看时由大模型生成
+      question: item.question,
+      // 只保留题目，答案和解析在查看时按需生成
       answer: "",
       explanation: "",
       knowledgePoint: item.knowledgePoint,
       subject: activeGraph?.name ?? "",
       source: "homework",
     }));
+    onSaveTypicalQuestions(questions);
+    setTypicalSaved(true);
   };
 
-  const saveTypical = () => {
-    if (!grade) return;
-    onSaveTypicalQuestions(buildTypicalQuestions(grade));
-    setTypicalSaved(true);
+  const toggleTypical = (index: number) => {
+    setTypicalSelection((current) => {
+      const next = new Set(current);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+    if (typicalSaved) setTypicalSaved(false);
   };
 
   return (
@@ -311,9 +355,12 @@ export function HomeworkView({
                 onClick={() => {
                   setImage("");
                   setImageName("");
+                  setCloudImageFile(null);
                   setGrade(null);
                   setError("");
                   setCollectedCount(0);
+                  setTypicalSaved(false);
+                  setTypicalSelection(new Set());
                 }}
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] text-gray-400 hover:bg-rose-50 hover:text-rose-600"
               >
@@ -605,47 +652,69 @@ export function HomeworkView({
                 </div>
 
                 {grade.items.length > 0 && (
-                  <div className="mt-4 flex flex-col items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 sm:flex-row">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
-                        <BookMarked className="h-4 w-4" />
-                      </span>
-                      <div>
-                        <p className="text-xs font-bold text-brand-900">
-                          {typicalSaved
-                            ? "全部题目已录入典型题库"
-                            : "把这份作业的题目录入典型题库"}
-                        </p>
-                        <p className="text-[9px] text-brand-700">
-                          {typicalSaved
-                            ? "答案会在查看时由 AI 生成，可到顶部「典型题库」查看"
-                            : "只保留题目，答案和解析稍后按需生成"}
-                        </p>
+                  <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+                    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                          <BookMarked className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <p className="text-xs font-bold text-emerald-900">
+                            {typicalSaved ? "已存入典型题库" : "选择要沉淀的题目"}
+                          </p>
+                          <p className="text-[9px] text-emerald-700">
+                            {typicalSaved
+                              ? "可到顶部「典型题库」查看"
+                              : "作业中识别到的题目都可以加入；错题也可以作为订正例题"}
+                          </p>
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={saveTypical}
+                        disabled={typicalSaved || typicalSelection.size === 0}
+                        className={cn(
+                          "btn text-xs",
+                          typicalSaved
+                            ? "cursor-default bg-white text-emerald-700 ring-1 ring-emerald-200"
+                            : "bg-emerald-600 text-white hover:bg-emerald-700",
+                        )}
+                      >
+                        {typicalSaved ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            已存入典型题库
+                          </>
+                        ) : (
+                          <>加入典型题库（{typicalSelection.size} 题）</>
+                        )}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={saveTypical}
-                      disabled={typicalSaved}
-                      className={cn(
-                        "btn text-xs",
-                        typicalSaved
-                          ? "cursor-default bg-white text-brand-700 ring-1 ring-brand-200"
-                          : "bg-brand-600 text-white hover:bg-brand-700",
-                      )}
-                    >
-                      {typicalSaved ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          已录入典型题库
-                        </>
-                      ) : (
-                        <>
-                          <BookMarked className="h-3.5 w-3.5" />
-                          录入全部题目（{grade.items.length} 题）
-                        </>
-                      )}
-                    </button>
+
+                    <div className="mt-3 max-h-52 space-y-1.5 overflow-auto pr-1">
+                      {grade.items.map((item, index) => (
+                        <label
+                          key={`${item.number}-${index}`}
+                          className="flex cursor-pointer items-start gap-2 rounded-xl border border-emerald-100 bg-white/80 px-3 py-2 hover:border-emerald-300"
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
+                            checked={typicalSelection.has(index)}
+                            onChange={() => toggleTypical(index)}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[10px] font-semibold text-gray-800">
+                              第 {item.number} 题 · {item.question || "未识别题目"}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[9px] text-gray-500">
+                              {item.correct ? "已做对" : "错题"} · 知识点：
+                              {item.knowledgePoint || "未标注"}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

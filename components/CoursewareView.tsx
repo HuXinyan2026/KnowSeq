@@ -10,6 +10,7 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  Cloud,
   FileText,
   Layers3,
   Lightbulb,
@@ -23,6 +24,12 @@ import {
   XCircle,
 } from "lucide-react";
 import { GraphTree } from "@/components/GraphTree";
+import {
+  CLOUDBASE_MODE,
+  parsePdfWithCloudBase,
+  type CloudProgress,
+  type CloudTreeResult,
+} from "@/lib/cloudbase";
 import {
   aiHeaders,
   cn,
@@ -58,6 +65,69 @@ const STAGES: { key: CoursewareStage; label: string }[] = [
   { key: "merging", label: "合并去重" },
   { key: "saving", label: "写入图谱" },
 ];
+
+function cloudStage(event: CloudProgress): CoursewareStage {
+  if (event.phase === "uploading") return "reading";
+  if (event.phase === "parsing") return "structuring";
+  if (event.phase === "polling") return "structuring";
+  return "saving";
+}
+
+function mapCloudResult(
+  payload: CloudTreeResult,
+  file: File,
+): CoursewareParseResult {
+  const nodes: KnowledgeNode[] = payload.nodes.map((node, index) => {
+    const examples = (node.examples ?? [])
+      .filter((item) => item?.question?.trim())
+      .map((item, exampleIndex) => ({
+        id: item.id || `cloud_${index}_ex_${exampleIndex}`,
+        question: item.question ?? "",
+        answer: item.answer || "解析见课件原文。",
+        source: "courseware" as const,
+      }));
+    const isExample =
+      node.type === "point" &&
+      examples.length > 0 &&
+      /例|example/i.test(node.name);
+
+    return {
+      id: node.id || `cloud_${index + 1}`,
+      name: node.name,
+      parent_id: node.parent_id ?? null,
+      type: isExample ? "example" : "knowledge",
+      structureType:
+        node.type === "chapter" ||
+        node.type === "section" ||
+        node.type === "point"
+          ? node.type
+          : undefined,
+      level: node.level,
+      note: node.summary,
+      definition: node.definition,
+      properties: node.properties,
+      theorems: node.theorems,
+      formulas: node.formulas,
+      examples: examples.length > 0 ? examples : undefined,
+    };
+  });
+
+  return {
+    nodes,
+    fileName: file.name,
+    chars: payload.originalChars ?? 0,
+    truncated: payload.truncated ?? false,
+    model: "cloudbase",
+    pages: payload.pages,
+    scanned: false,
+    warnings: payload.warning ? [payload.warning] : [],
+    pageStart: 1,
+    pageEnd: payload.pages || 1,
+    totalPages: payload.pages,
+    hasMore: false,
+    batchNodeCount: nodes.length,
+  };
+}
 
 export function CoursewareView({
   settings,
@@ -155,6 +225,44 @@ export function CoursewareView({
     if (next) addFile(next);
   };
 
+  const finalize = (payload: CoursewareParseResult) => {
+    setProgress(100);
+    setStage("saving");
+    setResult(payload);
+    setPageStart(payload.pageStart ?? 1);
+    setPageEnd(payload.pageEnd ?? 1);
+    setPreviewSelectedId(
+      payload.nodes.find((node) => !node.parent_id)?.id ?? null,
+    );
+
+    if (activeGraph) {
+      onImport(payload.nodes);
+      setImported(true);
+      setAutoSavedName(activeGraph.name);
+      setProgressMessage(
+        payload.model === "cloudbase"
+          ? `整份 PDF 已自动写入「${activeGraph.name}」`
+          : `第 ${payload.pageStart}～${payload.pageEnd} 页已自动写入「${activeGraph.name}」`,
+      );
+      notify(
+        "success",
+        payload.model === "cloudbase"
+          ? "CloudBase 解析完成，已自动存入图谱"
+          : "本批课件已合并并自动存入图谱",
+        `共 ${payload.nodes.filter((node) => node.type !== "example").length} 个知识点、${
+          payload.nodes.filter((node) => node.type === "example").length
+        } 道例题。`,
+      );
+    } else {
+      setProgressMessage("解析完成，但还没有选择目标图谱");
+      notify(
+        "warning",
+        "解析完成，尚未保存",
+        "请先在左侧选择或新建图谱，再点击“写入当前图谱”。",
+      );
+    }
+  };
+
   const parse = async (
     startPage = pageStart,
     endPage = pageEnd,
@@ -164,13 +272,25 @@ export function CoursewareView({
       notify("warning", "先选择一个课件文件");
       return;
     }
-    if (!settings.apiKey) {
+    if (!CLOUDBASE_MODE && !settings.apiKey) {
       notify("warning", "需要先配置 API Key", "课件解析会调用文本模型。");
       onOpenSettings();
       return;
     }
-    if (startPage < 1 || endPage < startPage) {
+    if (!CLOUDBASE_MODE && (startPage < 1 || endPage < startPage)) {
       notify("warning", "页码范围不正确", "结束页必须不小于起始页。");
+      return;
+    }
+    if (
+      CLOUDBASE_MODE &&
+      file.type !== "application/pdf" &&
+      !/\.pdf$/i.test(file.name)
+    ) {
+      notify(
+        "warning",
+        "CloudBase 版本暂只支持 PDF",
+        "当前云函数只接入了 PDF 文本提取；PPTX 请继续使用本地 API 版本。",
+      );
       return;
     }
 
@@ -181,12 +301,24 @@ export function CoursewareView({
     setAutoSavedName("");
     setProgress(2);
     setProgressMessage(
-      `正在准备第 ${startPage}～${endPage} 页…`,
+      CLOUDBASE_MODE
+        ? "正在准备上传到 CloudBase…"
+        : `正在准备第 ${startPage}～${endPage} 页…`,
     );
     setStage("reading");
     setPageInfo(null);
 
     try {
+      if (CLOUDBASE_MODE) {
+        const cloud = await parsePdfWithCloudBase(file, (event) => {
+          setProgress((current) => Math.max(current, event.progress));
+          setProgressMessage(event.message);
+          setStage(cloudStage(event));
+        });
+        finalize(mapCloudResult(cloud, file));
+        return;
+      }
+
       const form = new FormData();
       form.append("file", file);
       form.append("pageStart", String(startPage));
@@ -253,37 +385,7 @@ export function CoursewareView({
       }
 
       const payload = state.data;
-      setProgress(100);
-      setStage("saving");
-      setResult(payload);
-      setPageStart(payload.pageStart ?? startPage);
-      setPageEnd(payload.pageEnd ?? endPage);
-      setPreviewSelectedId(
-        payload.nodes.find((node) => !node.parent_id)?.id ?? null,
-      );
-
-      if (activeGraph) {
-        onImport(payload.nodes);
-        setImported(true);
-        setAutoSavedName(activeGraph.name);
-        setProgressMessage(`第 ${payload.pageStart}～${payload.pageEnd} 页已自动写入「${activeGraph.name}」`);
-        notify(
-          "success",
-          "本批课件已合并并自动存入图谱",
-          `本批 ${payload.batchNodeCount ?? 0} 个节点，合并后共 ${
-            payload.nodes.filter((node) => node.type !== "example").length
-          } 个知识点、${
-            payload.nodes.filter((node) => node.type === "example").length
-          } 道例题。`,
-        );
-      } else {
-        setProgressMessage("解析完成，但还没有选择目标图谱");
-        notify(
-          "warning",
-          "解析完成，尚未保存",
-          "请先在左侧选择或新建图谱，再点击“写入当前图谱”。",
-        );
-      }
+      finalize(payload);
     } catch (caught) {
       const message =
         caught instanceof Error ? caught.message : "课件解析失败，请重试。";
@@ -450,7 +552,14 @@ export function CoursewareView({
                   <span>{formatBytes(file.size)}</span>
                 </div>
 
-                <div className="rounded-xl border border-gray-200 bg-white p-3">
+                {CLOUDBASE_MODE ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-brand-100 bg-brand-50/70 px-3 py-2.5 text-[9px] leading-relaxed text-brand-800">
+                    <Cloud className="h-3.5 w-3.5 shrink-0" />
+                    CloudBase 云函数将解析整份 PDF 并写入当前图谱；长文档会自动转为
+                    taskId 轮询。
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-gray-200 bg-white p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-[10px] font-semibold text-gray-700">
@@ -544,6 +653,7 @@ export function CoursewareView({
                     </div>
                   )}
                 </div>
+                )}
 
                 {phase === "parsing" && (
                   <div className="rounded-xl border border-brand-100 bg-brand-50/70 p-3.5">
@@ -624,13 +734,21 @@ export function CoursewareView({
                     ) : (
                       <>
                         <Sparkles className="h-4 w-4" />
-                        {result ? "解析新的批次" : "开始 AI 分批解析"}
+                        {CLOUDBASE_MODE
+                          ? result
+                            ? "重新解析整份 PDF"
+                            : "开始 CloudBase 解析"
+                          : result
+                            ? "解析新的批次"
+                            : "开始 AI 分批解析"}
                         <ArrowRight className="h-4 w-4" />
                       </>
                     )}
                   </button>
                   <p className="mt-2 text-center text-[9px] text-gray-400">
-                    扫描版逐页渲染与识别 · 最多 30 页 · 例题自动标记为黄色
+                    {CLOUDBASE_MODE
+                      ? "CloudBase 云存储 + 云函数 · 长文档自动转异步任务"
+                      : "扫描版逐页渲染与识别 · 最多 30 页 · 例题自动标记为黄色"}
                   </p>
                 </div>
               </div>
@@ -725,7 +843,7 @@ export function CoursewareView({
               {result.truncated && !result.scanned && (
                 <div className="flex items-center gap-2 border-b border-amber-100 bg-amber-50 px-4 py-2 text-[9px] text-amber-800">
                   <XCircle className="h-3 w-3" />
-                  课件较长，仅解析前 30,000 字。
+                  课件较长，仅解析前 {CLOUDBASE_MODE ? "16,000" : "30,000"} 字。
                 </div>
               )}
               <div className="h-[430px] min-h-0">

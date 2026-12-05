@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnalyticsView } from "@/components/AnalyticsView";
-import { CoursewareView } from "@/components/CoursewareView";
 import { Header } from "@/components/Header";
 import { HomeworkView } from "@/components/HomeworkView";
 import { KnowledgeTreeView } from "@/components/KnowledgeTreeView";
@@ -28,7 +27,6 @@ import {
 } from "@/lib/storage";
 import {
   addExamplesToNode,
-  applyKnowledgeMerge,
   findBestNodeMatch,
   removeSubtree,
   updateNode,
@@ -341,28 +339,6 @@ export default function HomePage() {
     });
   };
 
-  const importCoursewareNodes = (nodes: KnowledgeNode[]) => {
-    setLibrary((current) => {
-      if (!current.activeGraphId) return current;
-      return {
-        ...current,
-        graphs: current.graphs.map((graph) =>
-          graph.id === current.activeGraphId
-            ? {
-                ...graph,
-                nodes: applyKnowledgeMerge(
-                  graph.nodes,
-                  nodes,
-                  new Set(nodes.map((node) => node.id)),
-                ),
-                updatedAt: new Date().toISOString(),
-              }
-            : graph,
-        ),
-      };
-    });
-  };
-
   const collectHomeworkExamples = (items: ExampleBankItem[]) => {
     setLibrary((current) => {
       if (!current.activeGraphId) {
@@ -593,20 +569,6 @@ export default function HomePage() {
                 onCollectExamples={collectHomeworkExamples}
                 onSaveWrongQuestions={saveWrongQuestions}
                 onSaveTypicalQuestions={addTypicalQuestions}
-                notify={notify}
-              />
-            </div>
-          )}
-
-          {visitedViews.has("courseware") && (
-            <div hidden={activeView !== "courseware"}>
-              <CoursewareView
-                settings={settings}
-                activeGraph={activeGraph}
-                activeSubject={activeSubject}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onImport={importCoursewareNodes}
-                onGoKnowledge={() => handleViewChange("knowledge")}
                 notify={notify}
               />
             </div>

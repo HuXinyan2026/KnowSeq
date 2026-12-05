@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { aiHeaders, cn } from "@/lib/client-utils";
+import { CLOUDBASE_MODE, pingCloudBase } from "@/lib/cloudbase";
 import type { ApiSettings } from "@/lib/types";
 
 const PRESETS = [
@@ -90,6 +91,28 @@ export function SettingsModal({
   };
 
   const handleTest = async () => {
+    if (CLOUDBASE_MODE) {
+      setTesting(true);
+      setTestResult(null);
+      try {
+        const data = await pingCloudBase();
+        setTestResult({
+          ok: true,
+          message: `CloudBase 连接成功，响应 ${data.latency ?? "-"} ms（${
+            data.model || "deepseek"
+          }）`,
+        });
+      } catch (caught) {
+        setTestResult({
+          ok: false,
+          message:
+            caught instanceof Error ? caught.message : "CloudBase 连接失败",
+        });
+      } finally {
+        setTesting(false);
+      }
+      return;
+    }
     if (!draft.apiKey.trim()) {
       setTestResult({ ok: false, message: "请先填写 API Key" });
       return;

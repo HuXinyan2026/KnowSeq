@@ -40,6 +40,7 @@ import {
   uid,
 } from "@/lib/client-utils";
 import { recognizeImages } from "@/lib/ocr-client";
+import { CLOUDBASE_MODE, workspaceWithCloudBase } from "@/lib/cloudbase";
 import { applyKnowledgeMerge, normalizeNameKey } from "@/lib/tree";
 import type {
   ApiSettings,
@@ -209,6 +210,35 @@ export function WorkspaceView({
     setStage("等待上传资料");
   };
 
+  const applyParsed = (payload: ParseResult) => {
+    setProgress(100);
+    setStage("知识树生成完成");
+    setResult(payload);
+
+    const existingKeys = new Set(
+      knowledge.map((node) => normalizeNameKey(node.name)),
+    );
+    setBaselineKeys(existingKeys);
+    const duplicates = payload.nodes.filter((node) =>
+      existingKeys.has(normalizeNameKey(node.name)),
+    );
+    setMergeIds(new Set(duplicates.map((node) => node.id)));
+
+    if (duplicates.length > 0) {
+      notify(
+        "warning",
+        `发现 ${duplicates.length} 个重名知识点`,
+        "请在右侧勾选要合并到已有知识树的节点。",
+      );
+    } else {
+      notify(
+        "success",
+        "解析完成",
+        `已提取 ${payload.nodes.length} 个章节与知识点。`,
+      );
+    }
+  };
+
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragActive(false);
@@ -230,7 +260,7 @@ export function WorkspaceView({
       notify("warning", "还没有资料", "请先上传图片或 PDF。");
       return;
     }
-    if (!settings.apiKey) {
+    if (!CLOUDBASE_MODE && !settings.apiKey) {
       notify("warning", "需要先配置 API Key", "解析资料会调用你选择的模型。");
       onOpenSettings();
       return;
@@ -274,6 +304,21 @@ export function WorkspaceView({
 
       setProgress((current) => Math.max(current, 34));
       setStage("正在上传资料并提取文本");
+
+      if (CLOUDBASE_MODE) {
+        const payload = await workspaceWithCloudBase(
+          items.map((item) => item.file),
+          ocrTexts,
+          (event) => {
+            setProgress((current) =>
+              Math.max(current, event.progress),
+            );
+            setStage(event.message);
+          },
+        );
+        applyParsed(payload);
+        return;
+      }
 
       const form = new FormData();
       for (const item of items) form.append("files", item.file);
@@ -342,33 +387,7 @@ export function WorkspaceView({
         throw new Error("解析完成但没有收到知识树数据，请重试。");
       }
 
-      const payload: ParseResult = parseState.result;
-      setProgress(100);
-      setStage("知识树生成完成");
-      setResult(payload);
-
-      const existingKeys = new Set(
-        knowledge.map((node) => normalizeNameKey(node.name)),
-      );
-      setBaselineKeys(existingKeys);
-      const duplicates = payload.nodes.filter((node) =>
-        existingKeys.has(normalizeNameKey(node.name)),
-      );
-      setMergeIds(new Set(duplicates.map((node) => node.id)));
-
-      if (duplicates.length > 0) {
-        notify(
-          "warning",
-          `发现 ${duplicates.length} 个重名知识点`,
-          "请在右侧勾选要合并到已有知识树的节点。",
-        );
-      } else {
-        notify(
-          "success",
-          "解析完成",
-          `已提取 ${payload.nodes.length} 个章节与知识点。`,
-        );
-      }
+      applyParsed(parseState.result);
     } catch (caught) {
       const message =
         caught instanceof Error ? caught.message : "解析失败，请稍后重试。";

@@ -22,6 +22,11 @@ import {
 } from "lucide-react";
 import { GraphTree } from "@/components/GraphTree";
 import { InlineMarkdown, Markdown } from "@/components/Markdown";
+import {
+  CLOUDBASE_MODE,
+  explainWithCloudBase,
+  questionWithCloudBase,
+} from "@/lib/cloudbase";
 import { aiHeaders, cn, readApiError, uid } from "@/lib/client-utils";
 import { getPath, normalizeNameKey } from "@/lib/tree";
 import type {
@@ -254,7 +259,7 @@ export function KnowledgeTreeView({
 
   const generateQuestion = async () => {
     if (!selected || !graph) return;
-    if (!settings.apiKey) {
+    if (!CLOUDBASE_MODE && !settings.apiKey) {
       notify("warning", "需要先配置 API Key", "AI 出题会调用文本模型。");
       onOpenSettings();
       return;
@@ -262,26 +267,36 @@ export function KnowledgeTreeView({
     setGenerating(true);
     setChatError("");
     try {
-      const response = await fetch("/api/question", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...aiHeaders(settings),
-        },
-        body: JSON.stringify({
+      let data: PracticeQuestion;
+      if (CLOUDBASE_MODE) {
+        data = await questionWithCloudBase({
           node: selected.name,
           path: path.map((item) => item.name),
           examples: examples.slice(0, 3).map((item) => item.question),
-        }),
-      });
-      if (!response.ok) throw new Error(await readApiError(response));
-      const payload = (await response.json()) as { data: PracticeQuestion };
-      setGenerated(payload.data);
+        });
+      } else {
+        const response = await fetch("/api/question", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...aiHeaders(settings),
+          },
+          body: JSON.stringify({
+            node: selected.name,
+            path: path.map((item) => item.name),
+            examples: examples.slice(0, 3).map((item) => item.question),
+          }),
+        });
+        if (!response.ok) throw new Error(await readApiError(response));
+        const payload = (await response.json()) as { data: PracticeQuestion };
+        data = payload.data;
+      }
+      setGenerated(data);
       const example: ExampleItem = {
         id: uid("example"),
-        question: payload.data.question,
-        answer: payload.data.answer,
-        hint: payload.data.hint,
+        question: data.question,
+        answer: data.answer,
+        hint: data.hint,
         source: "ai",
         createdAt: new Date().toISOString(),
       };
@@ -303,7 +318,7 @@ export function KnowledgeTreeView({
     if (!selected) return;
     const question =
       focusQuestion.trim() || `请用定义、直觉和一个例子讲清「${selected.name}」。`;
-    if (!settings.apiKey) {
+    if (!CLOUDBASE_MODE && !settings.apiKey) {
       notify("warning", "需要先配置 API Key", "AI 对话会调用文本模型。");
       onOpenSettings();
       return;
@@ -318,34 +333,48 @@ export function KnowledgeTreeView({
     setChatError("");
 
     try {
-      const response = await fetch("/api/explain", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...aiHeaders(settings),
-        },
-        body: JSON.stringify({
+      let data: {
+        answer: string;
+        keyPoints: string[];
+        example: string;
+      };
+      if (CLOUDBASE_MODE) {
+        data = await explainWithCloudBase({
           node: selected.name,
           path: path.map((item) => item.name),
           question,
-        }),
-      });
-      if (!response.ok) throw new Error(await readApiError(response));
-      const payload = (await response.json()) as {
-        data: {
-          answer: string;
-          keyPoints: string[];
-          example: string;
+        });
+      } else {
+        const response = await fetch("/api/explain", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...aiHeaders(settings),
+          },
+          body: JSON.stringify({
+            node: selected.name,
+            path: path.map((item) => item.name),
+            question,
+          }),
+        });
+        if (!response.ok) throw new Error(await readApiError(response));
+        const payload = (await response.json()) as {
+          data: {
+            answer: string;
+            keyPoints: string[];
+            example: string;
+          };
         };
-      };
+        data = payload.data;
+      }
       const content = [
-        payload.data.answer,
-        payload.data.keyPoints.length
-          ? `\n\n**关键点**\n${payload.data.keyPoints
+        data.answer,
+        data.keyPoints.length
+          ? `\n\n**关键点**\n${data.keyPoints
               .map((item) => `- ${item}`)
               .join("\n")}`
           : "",
-        payload.data.example ? `\n\n**例题**\n${payload.data.example}` : "",
+        data.example ? `\n\n**例题**\n${data.example}` : "",
       ].join("");
       setChat((current) => [
         ...current,
@@ -413,7 +442,7 @@ export function KnowledgeTreeView({
             {graph ? "这个图谱还没有内容" : "先在左侧选择一个图谱"}
           </h2>
           <p className="mt-1.5 max-w-md text-sm leading-relaxed text-gray-500">
-            从工作台上传资料，或在课件录入中解析 PDF/PPT，把知识点与例题导入当前图谱。
+            从工作台上传资料，把知识点与例题导入当前图谱。
           </p>
           <button
             type="button"

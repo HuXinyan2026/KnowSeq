@@ -23,7 +23,7 @@ import {
   formatDate,
   readApiError,
 } from "@/lib/client-utils";
-
+import { CLOUDBASE_MODE, reportWithCloudBase } from "@/lib/cloudbase";
 import type {
   ApiSettings,
   ExampleBankItem,
@@ -349,7 +349,7 @@ export function AnalyticsView({
   }, [mistakes]);
 
   const generate = async () => {
-    if (!settings.apiKey) {
+    if (!CLOUDBASE_MODE && !settings.apiKey) {
       notify("warning", "需要先配置 API Key", "生成报告会调用文本模型。");
       onOpenSettings();
       return;
@@ -369,24 +369,37 @@ export function AnalyticsView({
     setError("");
     setUsedDemo(useDemo);
     try {
-      const response = await fetch("/api/report", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...aiHeaders(settings),
-        },
-        body: JSON.stringify({
+      let reportData: StudyReport;
+      if (CLOUDBASE_MODE) {
+        reportData = await reportWithCloudBase({
           mistakes: source.map((item) => ({
             question: item.question,
             standardAnswer: item.standardAnswer,
             diagnosis: item.diagnosis,
           })),
           knowledgeCount,
-        }),
-      });
-      if (!response.ok) throw new Error(await readApiError(response));
-      const payload = (await response.json()) as { data: StudyReport };
-      onReportChange(payload.data);
+        });
+      } else {
+        const response = await fetch("/api/report", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...aiHeaders(settings),
+          },
+          body: JSON.stringify({
+            mistakes: source.map((item) => ({
+              question: item.question,
+              standardAnswer: item.standardAnswer,
+              diagnosis: item.diagnosis,
+            })),
+            knowledgeCount,
+          }),
+        });
+        if (!response.ok) throw new Error(await readApiError(response));
+        const payload = (await response.json()) as { data: StudyReport };
+        reportData = payload.data;
+      }
+      onReportChange(reportData);
       notify(
         "success",
         "AI 个性分析报告已生成",
