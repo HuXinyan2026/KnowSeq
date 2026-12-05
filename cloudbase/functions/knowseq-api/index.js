@@ -655,13 +655,31 @@ async function callVisionJson(
   try {
     parsed = parseJsonLoose(cleaned);
   } catch (error) {
-    throw new ApiError(
-      `视觉模型没有返回合法 JSON：${String(error.message || error).slice(0, 120)}`,
-      502,
-      "VISION_BAD_JSON",
-    );
+    // qwen 偶尔会漏逗号/少引号，jsonrepair 也修不了时，交给文本模型
+    // 只做一次“格式修复”，不重新看图，避免影响正常链路。
+    try {
+      parsed = await repairJsonWithText(cleaned);
+    } catch {
+      parsed = null;
+    }
+    if (!parsed) {
+      throw new ApiError(
+        `视觉模型没有返回合法 JSON：${String(error.message || error).slice(0, 120)}`,
+        502,
+        "VISION_BAD_JSON",
+      );
+    }
   }
   return parsed;
+}
+
+async function repairJsonWithText(raw) {
+  const clipped = String(raw || "").slice(0, 14000);
+  return deepSeekJson(
+    "你是严格的 JSON 修复器。你的唯一任务是把用户给出的内容改成合法 JSON。",
+    `请把下面的内容修复成合法 JSON。保留原有字段、文字和数值，只修正 JSON 语法；不要解释，不要输出 Markdown，不要新增事实。\n\n<待修复内容>\n${clipped}\n</待修复内容>`,
+    { temperature: 0, maxTokens: 8000 },
+  );
 }
 
 function buildGradePrompt(subject) {
